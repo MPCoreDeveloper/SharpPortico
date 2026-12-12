@@ -1,7 +1,7 @@
 # 28. A Worked Example End to End
 
 <p class="lead">This chapter follows one small contract from YAML to a running call, naming the rule behind
-every line. The document is `fixtures/petstore.yaml`; the descriptor is what 2.1.0 produced from it.</p>
+every line. The document is `fixtures/petstore.yaml`; the descriptor is what 2.1.1 produced from it.</p>
 
 ## The document
 

@@ -1,6 +1,6 @@
 # Preface
 
-<p class="lead">This is the complete manual for SharpPortico 2.1.0: a C# source generator that reads an
+<p class="lead">This is the complete manual for SharpPortico 2.1.1: a C# source generator that reads an
 OpenAPI 3.0 or 3.1 document at build time and writes protobuf messages, a gRPC service, a C# client,
 and — when you ask for it — a gateway that serves the same gRPC contract by calling the REST service
 you already have.</p>
@@ -51,7 +51,7 @@ after a build, and CI compiles those same descriptors with `protoc`.
 
 **The fixtures are part of the book.** `docs/manual/fixtures` holds the documents quoted in the mapping
 chapters — `sink.yaml`, `edge.yaml`, `fleet-3.1.yaml` and `petstore.yaml` — together with the descriptors
-2.1.0 produced from them. A rule in Part III can therefore be checked by reading both sides of it, and a
+2.1.1 produced from them. A rule in Part III can therefore be checked by reading both sides of it, and a
 snippet can be regenerated with `sharpportico generate` without reconstructing the input.
 
 
@@ -62,7 +62,7 @@ nothing, because a manual that implies a switch works is worse than one that adm
 **`SP` ids are quoted exactly** as the compiler and the CLI print them, so they can be searched in a
 build log without guessing the punctuation.
 
-**One version.** Everything here describes 2.1.0, the version in `Directory.Build.props` and on
+**One version.** Everything here describes 2.1.1, the version in `Directory.Build.props` and on
 nuget.org. Nothing is described "as of 1.4" or "coming soon"; where behaviour changed, the change is
 named and the old behaviour is described only to explain an upgrade.
 

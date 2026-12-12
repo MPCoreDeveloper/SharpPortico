@@ -36,9 +36,9 @@
       analyzer targets netstandard2.0, whose default language version is C# 7.3.
     -->
     <SharpPorticoGeneratorLangVersion>15.0</SharpPorticoGeneratorLangVersion>
-    <SharpPorticoProductVersion>2.1.0</SharpPorticoProductVersion>
+    <SharpPorticoProductVersion>2.1.1</SharpPorticoProductVersion>
     <!-- AssemblyVersion/FileVersion must be numeric; the package version may carry a prerelease suffix. -->
-    <SharpPorticoAssemblyVersion>2.1.0.0</SharpPorticoAssemblyVersion>
+    <SharpPorticoAssemblyVersion>2.1.1.0</SharpPorticoAssemblyVersion>
     <!-- Centralized versioning: every packable/runnable assembly uses the product version above. -->
     <Version>$(SharpPorticoProductVersion)</Version>
     <AssemblyVersion>$(SharpPorticoAssemblyVersion)</AssemblyVersion>

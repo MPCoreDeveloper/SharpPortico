@@ -19,7 +19,7 @@ into the compiler on that runtime.
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.0" PrivateAssets="all" />
+    <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.1" PrivateAssets="all" />
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Core" />
     <PackageReference Include="Grpc.Core.Api" />

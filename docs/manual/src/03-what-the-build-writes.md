@@ -95,7 +95,7 @@ diffs between two builds meaningful.
 8. **Proxy.** `PetServiceProxy`, when proxy generation is enabled.
 
 Every generated class — messages, service, server base, client, DI, authentication and proxy — carries
-`[GeneratedCode("SharpPortico", "2.1.0")]`; enums do not. The version is read from the generator assembly
+`[GeneratedCode("SharpPortico", "2.1.1")]`; enums do not. The version is read from the generator assembly
 at build time, so a stack trace or a committed file says which generator produced it. Do not edit generated
 code: the next build replaces it, and the replacement is not a merge.
 

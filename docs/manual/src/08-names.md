@@ -64,7 +64,7 @@ Component schemas keep their component names: `components/schemas/Pet` becomes `
 passed through `SanitizePascal` (`pet_summary` → `PetSummary`).
 
 Inline objects are named after the property that declares them: a property `dimensions` with an inline object
-would be `Dimensions`, and a repeated property `children` would be `Children`. In 2.1.0 those nested messages
+would be `Dimensions`, and a repeated property `children` would be `Children`. In 2.1.1 those nested messages
 are named but not emitted, so the field refers to a type the file does not contain; declare the object as a
 named component and use `$ref` (chapter 17). A property that already uses `$ref` is unaffected.
 

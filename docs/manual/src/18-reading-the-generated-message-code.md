@@ -9,7 +9,7 @@ stops looking like magic.</p>
 Every message in the model becomes a `sealed partial class` implementing `Google.Protobuf.IMessage<T>`:
 
 ```csharp
-[global::System.CodeDom.Compiler.GeneratedCode("SharpPortico", "2.1.0")]
+[global::System.CodeDom.Compiler.GeneratedCode("SharpPortico", "2.1.1")]
 public sealed partial class Pet : global::Google.Protobuf.IMessage<Pet>
 {
     private static readonly global::Google.Protobuf.MessageParser<Pet> _parser = new(() => new Pet());

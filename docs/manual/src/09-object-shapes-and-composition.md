@@ -7,7 +7,7 @@ to decide which fields that message has.</p>
 ## The ordinary case
 
 An object with `properties` becomes a message with one field per property, in declaration order, numbered
-from 1. Nested objects are meant to become nested messages named after their property; in 2.1.0 an inline
+from 1. Nested objects are meant to become nested messages named after their property; in 2.1.1 an inline
 object under a property is not emitted, so declare that object as a named component and reference it with
 `$ref` (chapter 17). An inline response or request-body object is emitted as the wrapper's `data` or `body`
 message, so it does not need a component. Arrays become repeated fields (chapter 10); references become
@@ -172,7 +172,7 @@ The decision order in `MapProperty` is the specification of this chapter, and it
 3. `type: array` → a repeated field (chapter 10);
 4. an inline `enum` → `<Property>Enum` (chapter 11);
 5. an object with properties → a nested message when it is a named component; an inline object is named by
-   the mapper but not emitted in 2.1.0 (chapter 17);
+   the mapper but not emitted in 2.1.1 (chapter 17);
 6. an object without properties → `google.protobuf.Struct`;
 7. anything else → a scalar (chapter 7).
 

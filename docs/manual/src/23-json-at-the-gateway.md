@@ -41,7 +41,7 @@ closer to a typical REST API than to protojson, and a consumer must not assume t
 
 **Strings are not escaped.** `sb.Append('"').Append(value).Append('"')` is the whole implementation. A value
 containing `"`, `\`, a newline or a control character produces invalid JSON, and the legacy service rejects the
-request or misparses it. This is a real defect in 2.1.0, not a documented trade-off; a contract whose string
+request or misparses it. This is a real defect in 2.1.1, not a documented trade-off; a contract whose string
 fields can contain quotes needs a hand-written adapter. The same applies to `NaN` and `Infinity`, which are
 written as bare tokens that JSON does not allow.
 

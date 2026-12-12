@@ -1,4 +1,4 @@
-# Reference — 2.1.0
+# Reference — 2.1.1
 
 The complete inventory of what this version ships: the packages, the ways a specification can be declared, every option,
 the generated surface, the runtime contracts and the CLI. Behaviour that needs an explanation rather than a listing lives
@@ -11,9 +11,9 @@ next to it: [mapping rules](SharpPortico.md#4-mapping-rules-summary), [presence]
 
 | Package | Version | Contents | Target frameworks |
 | --- | --- | --- | --- |
-| `SharpPortico.SourceGenerator` | 2.1.0 | the incremental generator under `analyzers/dotnet/cs` (and `lib/netstandard2.0`, for hand-wiring), with the bundled OpenAPI parser beside it | `netstandard2.0` — what Roslyn loads an analyzer on |
-| `SharpPortico.Runtime` | 2.1.0 | the AOT-safe runtime contracts the generated proxy links against | `net11.0` |
-| `SharpPortico.Cli` | 2.1.0 | `dotnet sharpportico generate` — mapping preview, descriptor writer, JSON report | `net11.0` (packed as a tool) |
+| `SharpPortico.SourceGenerator` | 2.1.1 | the incremental generator under `analyzers/dotnet/cs` (and `lib/netstandard2.0`, for hand-wiring), with the bundled OpenAPI parser beside it | `netstandard2.0` — what Roslyn loads an analyzer on |
+| `SharpPortico.Runtime` | 2.1.1 | the AOT-safe runtime contracts the generated proxy links against | `net11.0` |
+| `SharpPortico.Cli` | 2.1.1 | `dotnet sharpportico generate` — mapping preview, descriptor writer, JSON report | `net11.0` (packed as a tool) |
 
 `SharpPortico.Abstractions` (`[OpenApiToGrpc]`, `SharpPorticoOptions`) is not a package of its own: it is compiled into
 the analyzer package and shipped in `analyzers/dotnet/cs` beside the generator, so a consumer never adds it separately.
@@ -29,7 +29,7 @@ The document itself always comes from an **`AdditionalFiles`** item; the attribu
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.0" PrivateAssets="all" />
+  <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.1" PrivateAssets="all" />
   <AdditionalFiles Include="openapi/**/*.yaml" />
 </ItemGroup>
 ```
@@ -104,7 +104,7 @@ that reads them; it cannot be handed to the attribute, because an attribute argu
 | `ProxyClientKeyMode` | `None` | `None`, `Forward`, `Own` |
 | `ProxyAuditEnabled` | `false` | log one audit entry per call |
 
-### Declared, but not read by 2.1.0
+### Declared, but not read by 2.1.1
 
 These properties compile and are accepted, and the generator does not look at them: what they would configure is fixed.
 They are listed here rather than quietly described as working, because a consumer who sets one should know that nothing
@@ -112,7 +112,7 @@ changed.
 
 | Property | Fixed behaviour instead |
 | --- | --- |
-| `EmitGeneratedCodeAttribute` | `[GeneratedCode("SharpPortico", "2.1.0")]` is always emitted |
+| `EmitGeneratedCodeAttribute` | `[GeneratedCode("SharpPortico", "2.1.1")]` is always emitted |
 | `UseFileScopedNamespaces` | generated C# always uses a block-scoped `namespace { … }` |
 | `MessageNaming` | message members are always `PascalCase` |
 | `MethodNaming` | RPC methods are always `PascalCase` |
@@ -154,7 +154,7 @@ Every message implements `Google.Protobuf.IMessage<T>` by hand — no reflection
 | `int CalculateSize()`, `void WriteTo(CodedOutputStream)` | hand-written wire encoding |
 | `void MergeFrom(T)`, `void MergeFrom(CodedInputStream)` | merge and decode |
 
-`[GeneratedCode("SharpPortico", "2.1.0")]` is stamped on every generated type, so committed output or a stack trace
+`[GeneratedCode("SharpPortico", "2.1.1")]` is stamped on every generated type, so committed output or a stack trace
 names the generator version that produced it.
 
 ---
@@ -191,7 +191,7 @@ Only a project that hosts a generated `{Service}Proxy` needs this package; the g
 ## 6. CLI
 
 ```bash
-dotnet tool install -g SharpPortico.Cli --version 2.1.0
+dotnet tool install -g SharpPortico.Cli --version 2.1.1
 
 sharpportico generate SPEC [--out DIR|FILE] [--service-name NAME] [--namespace NS] [--format text|json]
 ```

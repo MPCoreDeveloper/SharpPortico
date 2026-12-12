@@ -60,7 +60,7 @@ annotated by hand.
 | `additionalProperties: true` on `type: object` | mapped | `google.protobuf.Struct` in a field position (chapter 15) |
 | `additionalProperties: <schema>` | ignored | the value type is not read; an object with no `properties` becomes `Struct` (chapter 10) |
 | `additionalProperties: false` | ignored | the message is still open: unknown fields are skipped on read, and the flag is not enforced |
-| an inline object under a property (including a property's array `items`) | **not emitted** | the mapper derives a nested message name, but 2.1.0 does not add that message to the model, so the descriptor and C# reference an undefined type; use a named component and `$ref` |
+| an inline object under a property (including a property's array `items`) | **not emitted** | the mapper derives a nested message name, but 2.1.1 does not add that message to the model, so the descriptor and C# reference an undefined type; use a named component and `$ref` |
 
 The `additionalProperties: false` row is worth stating plainly: the generator does not produce a closed message.
 `additionalProperties: false` is a promise about the document, not about the wire, and the mapping does not

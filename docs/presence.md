@@ -3,7 +3,7 @@
 A property the contract declares nullable keeps that meaning all the way out: SharpPortico emits a proto3
 `optional` field for it, so **"absent" and "set to the default" stop being the same answer**.
 
-This page describes the behaviour as of **2.1.0** and is the document of record for it. The mapping used to drop the
+This page describes the behaviour as of **2.1.1** and is the document of record for it. The mapping used to drop the
 flag, because a singular proto3 scalar has no presence of its own: `nullable: true` on `retries` arrived as a `0`, and
 on `nickname` as an empty string. A consumer could not tell a value nobody sent from one the server had explicitly
 zeroed, which is the difference between "keep the current value" and "set it to nothing".
@@ -247,7 +247,7 @@ Presence is the difference between "send nothing" and "send zero", so the gRPC�
 comparing it with a default. Before 1.5.0 a nullable request parameter was forwarded only when it was non-default — an
 explicit `0` was silently dropped — and a `null` in the response body was read as `0`.
 
-| Direction | Behaviour in 2.1.0 |
+| Direction | Behaviour in 2.1.1 |
 | --- | --- |
 | request → REST query/path parameter | sent when `request.HasX` — an explicit `0` or empty string is sent |
 | request → REST JSON body | written when `HasX`; a `null` in the body would have no gRPC value to come from |

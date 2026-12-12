@@ -6,7 +6,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.0] - 2026-12-12
+## [2.1.1] - 2026-12-12
+
+### Fixed
+- **A `BaseUrl` that is a bare path is refused again, on every platform.** The eager proxy validation added below
+  asked `Uri.TryCreate(…, UriKind.Absolute)` and stopped there, which is not the same question on both platforms:
+  on Unix `/pets` *is* an absolute URI - it parses as `file:///pets` - so the check accepted a value no HTTP client
+  can dial, and only on Linux. The local suite was green; the first CI run on Linux was not, because
+  `ProxyRegistrationTests` asserts the refusal. The rule now names the scheme (http or https), and the test data
+  carries a bare path and a non-HTTP scheme so the platform difference is a test and not a story.
+- **The workflow that publishes to nuget.org waits for CI.** It used to start on the same push CI started on, so
+  the two raced - and 2.1.0 reached the feed from a commit whose suite had failed, which is how the defect above
+  shipped. It now runs on CI's completion, checks `conclusion == 'success'`, and checks out the commit CI verified;
+  a manual `workflow_dispatch` still publishes on demand. "Is this version new to the feed?" continues to decide
+  whether anything is pushed, so a push that does not move the version is still a green no-op.
 
 ### Added
 - **The manual closes with a chapter of recipes, and every recipe is code that exists here.** `docs/manual/src/30-recipes.md`
@@ -44,14 +57,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   expression arguments, or the STJ 11 APIs the analyzer's closure cannot have.
 
 ### Changed
-- **The version is `2.1.0`.** A minor release over `2.0.0`: the generated code, the runtime API and every mapping
+- **The version is `2.1.1`.** A minor release over `2.0.0`: the generated code, the runtime API and every mapping
   rule are unchanged, so upgrading is a version number. What moves is underneath - YAML is read by this repository
   now (SharpYaml `3.18.0`), the toolchain names C# 15 instead of `preview`, and the AOT/trim analyzers run on
   `SharpPortico.Runtime` in every build - and one behaviour is worth reading before upgrading: a proxy configuration
   that cannot work is now refused at registration instead of failing on the first call. Every install line, the
   developer guide's current-version line, the three package readmes, the reference, the diagnostics page, the
   presence page and every chapter of the manual carry the number, and CI greps the ones it can against
-  `Directory.Build.props`. The manual is rebuilt for this version (`docs/SharpPortico-Manual-2.1.0.pdf`);
+  `Directory.Build.props`. The manual is rebuilt for this version (`docs/SharpPortico-Manual-2.1.1.pdf`);
   `build-manual.py` reads `SharpPorticoProductVersion` from that file, so the cover, the contents and the file name
   cannot disagree with what was packed.
 - **The build is down from 113 warnings to five, and all five are the product talking on purpose.** The warning
@@ -271,6 +284,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `The_Issued_Timestamp_Is_Derived_From_The_Ulid_Prefix` pins the instant rather than the string's shape. It is
   an audit line, so nothing about a call's behaviour changes - which is exactly why it survived: the format
   looked right.
+
+## [2.1.0] - 2026-12-12
+
+**Superseded by 2.1.1, which fixes the `BaseUrl` validation.** This version reached nuget.org from a commit that
+failed CI, because the publish workflow ran alongside it rather than after it. Its notes are the 2.1.1 notes below,
+minus the two fixes; if you are on 2.1.0, move to 2.1.1 and nothing else changes.
 
 ## [2.0.0] - 2026-12-03
 

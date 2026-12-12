@@ -78,7 +78,7 @@ from the generated code:
 
 So a contract with binary request payloads can produce messages, a server and a client, but the generated proxy
 for it will not compile or will drop the payload. Chapter 23 states the same limit from the runtime side. This
-is a 2.1.0 boundary, not a design recommendation: a binary API needs a hand-written adapter or a gRPC-native
+is a 2.1.1 boundary, not a design recommendation: a binary API needs a hand-written adapter or a gRPC-native
 backend.
 
 Binary **responses** are less affected in the descriptor but equally affected in the gateway: the legacy

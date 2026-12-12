@@ -7,12 +7,14 @@ on:
         description: 'Reason for publishing'
         required: false
         default: 'Manual publish'
-  push:
+  # Publishing waits for CI instead of racing it. Both used to start on the same push, so a commit that failed
+  # the suite could still reach the feed - which is how 2.1.0 shipped with a validation defect that CI had already
+  # caught. "Is this version new to the feed?" below still decides whether anything is pushed, so a push that does
+  # not move the version remains a green no-op.
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
     branches: [ main ]
-    paths:
-      - 'src/**'
-      - 'Directory.Build.props'
-      - 'Directory.Packages.props'
 
 permissions:
   contents: read
@@ -29,11 +31,15 @@ jobs:
   publish:
     name: Pack & Publish to NuGet.org
     runs-on: ubuntu-latest
+    # A CI run that failed publishes nothing; a manual dispatch skips the condition entirely.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
+          # The commit CI verified, not whatever the tip of main is now.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           fetch-depth: 0
 
       - name: Setup .NET (the supported runtime)
@@ -138,7 +144,7 @@ jobs:
           echo "## 📦 NuGet Publish" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Trigger**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "**Commit**: ${{ github.event.workflow_run.head_sha || github.sha }}" >> $GITHUB_STEP_SUMMARY
           if [ "${{ steps.version.outputs.publish }}" = "true" ]; then
             echo "**Pushed**: yes" >> $GITHUB_STEP_SUMMARY
           else

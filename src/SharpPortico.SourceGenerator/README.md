@@ -13,7 +13,7 @@ generator runs on every build:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.0"
+  <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.1"
                     PrivateAssets="all" />
   <AdditionalFiles Include="openapi/**/*.yaml" />
 </ItemGroup>

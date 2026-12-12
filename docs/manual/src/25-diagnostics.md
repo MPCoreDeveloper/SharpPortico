@@ -43,7 +43,7 @@ error and exits 2 (chapter 24).
 | `SP2007` | **error** | two inline enumerations would share a name with different members |
 | `SP2008` | **error** | a nullable property's `Has`/`Clear` member collides with another member |
 
-Six more ids are declared and never raised by 2.1.0: `SP1001`, `SP2001`, `SP2002`, `SP2003`, `SP2004` and
+Six more ids are declared and never raised by 2.1.1: `SP1001`, `SP2001`, `SP2002`, `SP2003`, `SP2004` and
 `SP3000`. They are described at the end of this chapter, because a published id keeps its meaning even when a
 version has no path to it.
 
@@ -159,7 +159,7 @@ A nullable `more` becomes `optional` and gains `HasMore`/`ClearMore`. A sibling 
 `HasMore`, and the two cannot coexist. Rename the nullable property or the property that spells its presence
 member.
 
-## Ids that 2.1.0 does not raise
+## Ids that 2.1.1 does not raise
 
 Six declared ids have no code path:
 

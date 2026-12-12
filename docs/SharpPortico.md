@@ -16,7 +16,7 @@ The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local
 | `SharpPortico.Runtime` | AOT-safe runtime helpers incl. the proxy pipeline (`IRestClient`, `IProxyCache`, `IKeyProvider`, `IClientKeyValidator`, audit) |
 | `SharpPortico.Cli` | `dotnet sharpportico generate` — spec preview/validation: what the mapping makes of a spec, and the `.proto` descriptor a build of it would embed |
 
-> All packages carry the SharpPortico logo icon and a short NuGet readme (see `src/*/README.md`). Current version: **2.1.0**, defined once in `Directory.Build.props` (`SharpPorticoProductVersion`) — see [CHANGELOG](../CHANGELOG.md). It is a minor release over `2.0.0`: the generated code, the runtime API and every mapping rule are unchanged, so upgrading is a version number and nothing else. What moved is underneath — YAML is read by this repository now (SharpYaml `3.18.0`, which `Microsoft.OpenApi.YamlReader` cannot load beside), the toolchain names C# 15 instead of `preview`, and the AOT/trim analyzers run on `SharpPortico.Runtime` in every build. Two changes are worth knowing before you upgrade: `HttpRestClient` takes an optional `compressRequests`, and `AddSharpPorticoProxyCore` refuses a configuration that cannot work at registration instead of letting the first call fail. The `net11.0` requirement is unchanged since `2.0.0`, so a project still on `net10.0` stays on `1.5.0`. The survey behind those decisions is [docs/research/csharp15-dotnet11.md](research/csharp15-dotnet11.md).
+> All packages carry the SharpPortico logo icon and a short NuGet readme (see `src/*/README.md`). Current version: **2.1.1**, defined once in `Directory.Build.props` (`SharpPorticoProductVersion`) — see [CHANGELOG](../CHANGELOG.md). It is a minor release over `2.0.0`: the generated code, the runtime API and every mapping rule are unchanged, so upgrading is a version number and nothing else. What moved is underneath — YAML is read by this repository now (SharpYaml `3.18.0`, which `Microsoft.OpenApi.YamlReader` cannot load beside), the toolchain names C# 15 instead of `preview`, and the AOT/trim analyzers run on `SharpPortico.Runtime` in every build. Two changes are worth knowing before you upgrade: `HttpRestClient` takes an optional `compressRequests`, and `AddSharpPorticoProxyCore` refuses a configuration that cannot work at registration instead of letting the first call fail. The `net11.0` requirement is unchanged since `2.0.0`, so a project still on `net10.0` stays on `1.5.0`. The survey behind those decisions is [docs/research/csharp15-dotnet11.md](research/csharp15-dotnet11.md).
 
 ---
 
@@ -281,7 +281,7 @@ that a step failed:
     jq -e '.service.name == "PetstoreService"' report.json
 ```
 
-The CLI targets `net11.0` only, so no `--framework` is needed; `dotnet tool install -g SharpPortico.Cli --version 2.1.0` gives you `sharpportico generate` without it. `2.1.0` is a stable release, so a bare install resolves this same build — the version is still pinned in this guide so that the guide and the package it explains cannot drift apart.
+The CLI targets `net11.0` only, so no `--framework` is needed; `dotnet tool install -g SharpPortico.Cli --version 2.1.1` gives you `sharpportico generate` without it. `2.1.1` is a stable release, so a bare install resolves this same build — the version is still pinned in this guide so that the guide and the package it explains cannot drift apart.
 
 ---
 
