@@ -1,6 +1,6 @@
 # SharpPortico
 
-**Incremental Source Generator: OpenAPI 3.0/3.1 → gRPC + Protobuf + C# 14**
+**Incremental Source Generator: OpenAPI 3.0/3.1 → gRPC + Protobuf · .NET 11, C# 15**
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4)](https://github.com/sponsors/MPCoreDeveloper)
 [![NuGet](https://img.shields.io/nuget/v/SharpPortico.SourceGenerator)](https://www.nuget.org/packages/SharpPortico.SourceGenerator)
@@ -8,14 +8,30 @@
 
 SharpPortico is a compile-time source generator that converts OpenAPI specifications (YAML or JSON) into production-quality gRPC services, protobuf messages, and modern C# 14 client/server code — zero reflection, NativeAOT-safe, fully AOT compatible. An optional **proxy mode** turns it into a gRPC↔REST gateway for legacy REST APIs.
 
-Runs on **.NET 11**. The generator itself is `netstandard2.0`, which is what Roslyn loads analyzers on, so it works in a consumer's compiler whatever that consumer targets; the generated code is emitted in C# 14 and compiles on that language version too.
+Runs on **.NET 11**, and this repository's own code is written in **C# 15**. The language version is a number in
+`Directory.Build.props` (`SharpPorticoLangVersion`, `SharpPorticoGeneratorLangVersion`) rather than `preview`, so an
+SDK update cannot quietly change what compiles.
+
+Three rings, three answers — [§7 of the reference](docs/reference.md#7-compatibility-and-verification) lists where
+each claim is checked:
+
+| Ring | Target | Language |
+| --- | --- | --- |
+| CLI and runtime (`SharpPortico.Cli`, `SharpPortico.Runtime`) | `net11.0` | C# 15 |
+| The generator (`SharpPortico.SourceGenerator`, `SharpPortico.Abstractions`) | `netstandard2.0` — what Roslyn loads an analyzer on, so it works in a consumer's compiler whatever that consumer targets | its own named version, C# 15; no `net11.0` APIs |
+| The code you get | your project | **C# 14**, and the suite compiles the emission at C# 14 *and* C# 15 |
+
+YAML is read by this repository (`Mapping/YamlJson.cs`, on SharpYaml 3's parser events) instead of by a reader built
+against SharpYaml 2.x's serializer surface, and the runtime is built with `IsAotCompatible`, so a reflection path
+reports in the pull request that adds it. What that survey took and what it turned down, with the reason beside each,
+is in [docs/research/csharp15-dotnet11.md](docs/research/csharp15-dotnet11.md).
 
 ![SharpPortico](docs/assets/SharpPortico.jpg)
 
 ## Highlights
 
 - 🚀 **`IIncrementalGenerator`** — fast incremental pipeline, safe on 10k-line specs
-- 📦 **C# 14** output — primary constructors, collection expressions, required members, file-scoped namespaces
+- 📦 **C# 14 output** — primary constructors, collection expressions, required members, file-scoped namespaces, and C# 14's `field` keyword for a string property; compiled at C# 14 and C# 15 by the suite, so both ends of the range a consumer can pick are proven
 - 🧱 **NativeAOT / reflection-free** — hand-written `IMessage<T>` implementations, no `Activator`; `samples/NativeAotExample` is a 3.1 contract published as a native image and run in CI, so the claim is a binary that runs rather than a flag
 - 🌐 **Both server and client, and both hosts** — the generated `ServiceBase` is served by `Grpc.Core` or by ASP.NET Core's `MapGrpcService`, alongside a modern typed client (`GrpcChannel`)
 - 🔁 **Proxy mode** — generated `{Service}Proxy : ServiceBase` forwards gRPC → legacy REST (X-Api-Key outbound, response cache with per-call bypass, ULID client keys, audit logging)
@@ -31,7 +47,8 @@ Runs on **.NET 11**. The generator itself is `netstandard2.0`, which is what Ros
 flowchart LR
     A[openapi.yaml / .json] -->|AdditionalFiles| G[SharpPorticoGenerator<br/>IIncrementalGenerator]
     A -->|OpenApiToGrpc attribute| G
-    G -->|Microsoft.OpenApi| P[Parser + SchemaMapper<br/>OpenAPI 3.0/3.1]
+    G -->|Mapping/YamlJson.cs| Y[SharpYaml 3 parser events<br/>to a JSON tree]
+    Y -->|3.1 rewrite on that tree| P[Microsoft.OpenApi reader<br/>+ SchemaMapper]
     P -->|GrpcModel IR| E[Emitters]
     E --> C[Generated C# .g.cs<br/>messages + service + client + DI]
     E --> PR[Generated .proto.cs<br/>proto descriptor]
@@ -160,6 +177,7 @@ Live end-to-end demo: `samples/LegacyProxyExample`. OpenAPI 3.1 + NativeAOT demo
 | [`docs/reference.md`](docs/reference.md) | every option and default, the generated surface member by member, the runtime contracts, the CLI, compatibility |
 | [`docs/presence.md`](docs/presence.md) | nullable fields → proto3 `optional`: members, wire format, gateway behaviour, upgrading |
 | [`docs/diagnostics.md`](docs/diagnostics.md) | every `SP…` id, its severity, what to fix, and how to gate a build on it |
+| [`docs/research/csharp15-dotnet11.md`](docs/research/csharp15-dotnet11.md) | what C# 15 and .NET 11 offer this product, what was taken, and what was turned down with the reason beside it |
 | `src/*/README.md` | the NuGet package readmes, shipped inside the packages |
 
 ## Repo layout
