@@ -1,6 +1,6 @@
 # SharpPortico — Developer Guide
 
-SharpPortico is an **incremental source generator** (C# 14, running on .NET 11) that converts OpenAPI 3.0/3.1 specs (YAML/JSON) into production-ready **gRPC services, protobuf messages and modern C# clients** at compile time. It is fully **reflection-free and NativeAOT-safe**.
+SharpPortico is an **incremental source generator** (built with C# 15, running on .NET 11) that converts OpenAPI 3.0/3.1 specs (YAML/JSON) into production-ready **gRPC services, protobuf messages and modern C# clients** at compile time. It is fully **reflection-free and NativeAOT-safe**.
 
 The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local .NET apps call a generated gRPC service, while the server forwards to a legacy REST API (with X-Api-Key / OAuth2 outbound auth and an optional response cache).
 

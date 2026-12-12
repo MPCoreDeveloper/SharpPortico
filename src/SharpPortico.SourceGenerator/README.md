@@ -2,9 +2,9 @@
 
 ![SharpPortico](https://raw.githubusercontent.com/MPCoreDeveloper/SharpPortico/main/docs/assets/SharpPortico.jpg)
 
-**Incremental source generator: OpenAPI 3.0/3.1 → gRPC + protobuf + C# 14.**
+**Incremental source generator: OpenAPI 3.0/3.1 → gRPC + protobuf, built on .NET 11 with C# 15.**
 
-SharpPortico is a compile-time `IIncrementalGenerator`. Declare your OpenAPI spec (YAML or JSON) with an `[assembly: OpenApiToGrpc]` attribute or an MSBuild `<AdditionalFiles>` item, and it generates production-quality gRPC services, hand-written protobuf messages, typed C# 14 clients and DI wiring — zero reflection, NativeAOT-safe. Enable **proxy mode** and it also emits a `{Service}Proxy` that turns the service into a gRPC↔REST gateway for legacy APIs.
+SharpPortico is a compile-time `IIncrementalGenerator`. Declare your OpenAPI spec (YAML or JSON) with an `[assembly: OpenApiToGrpc]` attribute or an MSBuild `<AdditionalFiles>` item, and it generates production-quality gRPC services, hand-written protobuf messages, typed C# clients and DI wiring — zero reflection, NativeAOT-safe. The toolchain is .NET 11 and C# 15; the code it emits is C# 14-compatible, so a consumer on C# 14 compiles it too, and the suite compiles it at both language versions. Enable **proxy mode** and it also emits a `{Service}Proxy` that turns the service into a gRPC↔REST gateway for legacy APIs.
 
 A property the contract declares `nullable` becomes a proto3 `optional` field, and its message gains `Has…`/`Clear…`, so "never set" and "set to the default" stay different answers on the wire and in the gateway. Nullable arrays and elements cannot be expressed by `repeated` and are reported instead of being dropped silently.
 

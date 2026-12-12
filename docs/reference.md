@@ -18,7 +18,8 @@ next to it: [mapping rules](SharpPortico.md#4-mapping-rules-summary), [presence]
 `SharpPortico.Abstractions` (`[OpenApiToGrpc]`, `SharpPorticoOptions`) is not a package of its own: it is compiled into
 the analyzer package and shipped in `analyzers/dotnet/cs` beside the generator, so a consumer never adds it separately.
 
-Generated code compiles on the supported runtime and is written in C# 14. The generator is `netstandard2.0` because a
+Generated code compiles on the supported runtime and is written in C# 14, which is the language version a consumer
+is most likely to have pinned; the generator is `netstandard2.0` because a
 Roslyn analyzer has to be — which is also what makes it work in any consumer's compiler, whatever that consumer targets.
 
 ---

@@ -6,7 +6,7 @@
 [![NuGet](https://img.shields.io/nuget/v/SharpPortico.SourceGenerator)](https://www.nuget.org/packages/SharpPortico.SourceGenerator)
 [![Changelog](https://img.shields.io/badge/changelog-CHANGELOG.md-blue)](/CHANGELOG.md)
 
-SharpPortico is a compile-time source generator that converts OpenAPI specifications (YAML or JSON) into production-quality gRPC services, protobuf messages, and modern C# 14 client/server code — zero reflection, NativeAOT-safe, fully AOT compatible. An optional **proxy mode** turns it into a gRPC↔REST gateway for legacy REST APIs.
+SharpPortico is a compile-time source generator that converts OpenAPI specifications (YAML or JSON) into production-quality gRPC services, protobuf messages, and modern C# client/server code — a **.NET 11 / C# 15** toolchain, zero reflection, NativeAOT-safe, fully AOT compatible. An optional **proxy mode** turns it into a gRPC↔REST gateway for legacy REST APIs.
 
 Runs on **.NET 11**, and this repository's own code is written in **C# 15**. The language version is a number in
 `Directory.Build.props` (`SharpPorticoLangVersion`, `SharpPorticoGeneratorLangVersion`) rather than `preview`, so an
@@ -19,7 +19,7 @@ each claim is checked:
 | --- | --- | --- |
 | CLI and runtime (`SharpPortico.Cli`, `SharpPortico.Runtime`) | `net11.0` | C# 15 |
 | The generator (`SharpPortico.SourceGenerator`, `SharpPortico.Abstractions`) | `netstandard2.0` — what Roslyn loads an analyzer on, so it works in a consumer's compiler whatever that consumer targets | its own named version, C# 15; no `net11.0` APIs |
-| The code you get | your project | **C# 14**, and the suite compiles the emission at C# 14 *and* C# 15 |
+| The code you get | your project | **C# 15-ready, C# 14-compatible** — the language version a consumer reads it at is the consumer's to pin, and the suite compiles the emission at C# 14 *and* C# 15 |
 
 YAML is read by this repository (`Mapping/YamlJson.cs`, on SharpYaml 3's parser events) instead of by a reader built
 against SharpYaml 2.x's serializer surface, and the runtime is built with `IsAotCompatible`, so a reflection path
@@ -31,7 +31,7 @@ is in [docs/research/csharp15-dotnet11.md](docs/research/csharp15-dotnet11.md).
 ## Highlights
 
 - 🚀 **`IIncrementalGenerator`** — fast incremental pipeline, safe on 10k-line specs
-- 📦 **C# 14 output** — primary constructors, collection expressions, required members, file-scoped namespaces, and C# 14's `field` keyword for a string property; compiled at C# 14 and C# 15 by the suite, so both ends of the range a consumer can pick are proven
+- 📦 **C# 15 toolchain, C# 14-compatible output** — primary constructors, collection expressions, required members, file-scoped namespaces and the `field` keyword; the suite compiles the emission at C# 14 *and* C# 15, so both ends of a consumer's range are proven rather than assumed
 - 🧱 **NativeAOT / reflection-free** — hand-written `IMessage<T>` implementations, no `Activator`; `samples/NativeAotExample` is a 3.1 contract published as a native image and run in CI, so the claim is a binary that runs rather than a flag
 - 🌐 **Both server and client, and both hosts** — the generated `ServiceBase` is served by `Grpc.Core` or by ASP.NET Core's `MapGrpcService`, alongside a modern typed client (`GrpcChannel`)
 - 🔁 **Proxy mode** — generated `{Service}Proxy : ServiceBase` forwards gRPC → legacy REST (X-Api-Key outbound, response cache with per-call bypass, ULID client keys, audit logging)
