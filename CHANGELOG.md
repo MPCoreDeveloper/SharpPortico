@@ -247,15 +247,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `2.0.0` reports "new".
 - **A proxy configuration that cannot work is refused at startup, naming the setting, and two per-call copies are
   gone.** `AddSharpPorticoProxyCore` now checks what the pipeline would otherwise use hours later: `BaseUrl` must
-  be an absolute URI (an empty one became a `UriFormatException` inside the first request), the three header and
-  metadata names must not be blank (a blank one became a `FormatException` in the first header write), and
-  `CacheTtl` cannot be negative (that became an `ArgumentOutOfRangeException` in the first cache write). In the same
-  pass `HttpRestClient` sizes its response buffer from the declared `Content-Length` instead of letting
-  `MemoryStream` double it, and `UlidClientKeyValidator` decodes a key through one Crockford lookup that the shape
-  check and the timestamp reader now share - they used to normalize and scan separately, with the alphabet's four
-  gaps owned twice. The analyzers shaped both: `S3267` refused the LINQ rewrite of the key loop (a `Span` loop is
-  what the JIT can index without an enumerator) and `CA2208` refused a `ParamName` that named a property instead of
-  a parameter, so the messages name the property and the exception names the argument.
+  be an absolute **http or https** URI, the three header and metadata names must not be blank, and `CacheTtl` cannot
+  be negative. The scheme is in that rule because of what a bare path is on Unix - `/pets` parses as
+  `file:///pets`, so "absolute" alone accepted it on Linux and rejected it on Windows, which is exactly what the
+  first CI run on Linux reported; the test data now carries a path and a non-HTTP scheme for that reason. Each of
+  these used to become a `UriFormatException`, `FormatException` or `ArgumentOutOfRangeException` on the *first
+  call*. In the same pass `HttpRestClient` sizes its response buffer from the declared `Content-Length` instead of
+  letting `MemoryStream` double it, and `UlidClientKeyValidator` decodes a key through one Crockford lookup that the
+  shape check and the timestamp reader now share - they used to normalize and scan separately, with the alphabet's
+  four gaps owned twice. The analyzers shaped both: `S3267` refused the LINQ rewrite of the key loop (a `Span` loop
+  is what the JIT can index without an enumerator) and `CA2208` refused a `ParamName` that named a property instead
+  of a parameter, so the messages name the property and the exception names the argument.
 
 ### Fixed
 - **A proxied call's audit line reported the client key as issued in the wrong month.** `UlidClientKeyValidator`

@@ -51,10 +51,14 @@ public static class ProxyServiceCollectionExtensions
     /// <exception cref="ArgumentException">A required value is missing or malformed.</exception>
     private static void Validate(ProxyOptions options)
     {
-        if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out _))
+        // The scheme is part of the check, not a detail of it: on Unix a bare path - "/pets" - *is* an absolute URI,
+        // because it parses as file:///pets. UriKind.Absolute alone therefore accepts a value no HTTP client can
+        // dial, and it accepts it on Linux only, so the failure moved back to the first call on one platform. A
+        // proxy talks to a REST endpoint, so http or https is what the value has to name.
+        if (!Uri.TryCreate(options.BaseUrl, UriKind.Absolute, out var baseUri) || !IsHttp(baseUri))
         {
             throw new ArgumentException(
-                $"SharpPortico proxy configuration: BaseUrl must be an absolute URI, but is '{options.BaseUrl}'.",
+                $"SharpPortico proxy configuration: BaseUrl must be an absolute http or https URI, but is '{options.BaseUrl}'.",
                 nameof(options));
         }
 
@@ -91,6 +95,13 @@ public static class ProxyServiceCollectionExtensions
         => string.IsNullOrWhiteSpace(value)
             ? $"SharpPortico proxy configuration: {property} must name a header or a metadata key, but is blank."
             : null;
+
+    /// <summary>True when the URI names an HTTP endpoint, which is the only kind a REST proxy can dial.</summary>
+    /// <param name="uri">The parsed base URL.</param>
+    /// <returns>Whether the scheme is <c>http</c> or <c>https</c>.</returns>
+    private static bool IsHttp(Uri uri)
+        => string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Registers a config-backed key provider when none is registered yet.</summary>
     public static IServiceCollection AddSharpPorticoKeyProvider(this IServiceCollection services,

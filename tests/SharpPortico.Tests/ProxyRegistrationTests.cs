@@ -26,13 +26,21 @@ public class ProxyRegistrationTests
         Assert.NotNull(provider.GetService<IProxyCache>());
     }
 
-    /// <summary>Anything that is not an absolute URI is a configuration error, not an empty default.</summary>
+    /// <summary>Anything that is not an absolute http(s) URI is a configuration error, not an empty default.</summary>
+    /// <remarks>
+    /// <c>/pets</c> is in this list because of what it is on Unix: a leading slash makes it an absolute URI there
+    /// (it parses as <c>file:///pets</c>), so a check for <see cref="UriKind.Absolute"/> alone accepts it on Linux
+    /// and rejects it on Windows. That is the CI failure that added the scheme to the rule, and the reason this
+    /// data set carries a path and a non-HTTP scheme rather than a handful of empty strings.
+    /// </remarks>
     /// <param name="baseUrl">The value a host might have passed.</param>
     [Theory]
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("/pets")]
     [InlineData("legacy.example")]
+    [InlineData("file:///tmp/pets")]
+    [InlineData("ftp://legacy.example")]
     public void A_Base_Url_That_Is_Not_An_Absolute_Uri_Is_Refused_At_Registration(string baseUrl)
     {
         var services = new ServiceCollection();

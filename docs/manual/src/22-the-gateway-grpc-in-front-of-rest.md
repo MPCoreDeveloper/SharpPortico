@@ -45,9 +45,9 @@ when an `IProxyAuditLogger` is supplied (chapter 5).
 `SharpPortico.Proxy.ProxyServiceCollectionExtensions.AddSharpPorticoProxyCore(options)` registers an
 `IHttpClientFactory`, an `IMemoryCache`, the options, a configuration-backed `IKeyProvider`, the default cache and
 the audit logger. It does not register the generated proxy or `IRestClient`; those are yours. It refuses a
-configuration that would fail on the first call - a `BaseUrl` that is not an absolute URI, a blank header name, a
-negative `CacheTtl` - at registration, naming the property, rather than letting the first proxied call report it
-from inside a request handler.
+configuration that would fail on the first call - a `BaseUrl` that is not an absolute http or https URI, a blank
+header name, a negative `CacheTtl` - at registration, naming the property, rather than letting the first proxied call
+report it from inside a request handler.
 
 ## One call, step by step
 

@@ -47,14 +47,19 @@ letting the first proxied call report it from inside a request handler:
 ```csharp
 var services = new ServiceCollection();
 
-// Throws ArgumentException("… BaseUrl must be an absolute URI, but is ''.") here, at startup.
+// Throws ArgumentException("… BaseUrl must be an absolute http or https URI, but is ''.") here, at startup.
 services.AddSharpPorticoProxyCore(new ProxyOptions { BaseUrl = options.BaseUrl });
 ```
 
-What it checks: `BaseUrl` is an absolute URI, `ApiKeyHeaderName` / `ClientKeyHeaderName` / `BypassCacheMetadataKey`
-are not blank, and `CacheTtl` is not negative. Each of those used to become a `UriFormatException`,
-`FormatException` or `ArgumentOutOfRangeException` on the *first call* — with a stack trace that named a request
-handler and not the setting.
+What it checks: `BaseUrl` is an absolute **http or https** URI, `ApiKeyHeaderName` / `ClientKeyHeaderName` /
+`BypassCacheMetadataKey` are not blank, and `CacheTtl` is not negative. Each of those used to become a
+`UriFormatException`, `FormatException` or `ArgumentOutOfRangeException` on the *first call* — with a stack trace that
+named a request handler and not the setting.
+
+The scheme is part of that rule because of Unix: a bare path such as `/pets` *is* an absolute URI there (it parses as
+`file:///pets`), so a check for "absolute" alone accepted it on Linux and rejected it on Windows. CI found that on the
+first run that reached Linux, which is why the test data now carries a path and a non-HTTP scheme rather than a
+handful of empty strings.
 
 *In the repository:* `tests/SharpPortico.Tests/ProxyRegistrationTests.cs` — one test per value, each asserting the
 property name is in the message.
