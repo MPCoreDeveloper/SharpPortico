@@ -76,10 +76,13 @@ not taken.
    "reflection-free" is checked in the pull request instead of only in the native sample's publish. Verified both
    ways: a planted `JsonSerializer.Serialize(object)` reports `IL2026`/`IL3050`, and the library as it stands builds
    with none; the assembly carries `IsTrimmable` metadata for a consumer's own publish.
-8. **The timing test measures a total, not a minimum.** Probe data on the same machine: the fastest of five runs
-   swung between **0.90 and 1.48** of the other path — below 1.0, which is impossible for the heavier path — while
-   the total over ten *alternating* runs converged on **0.96, 0.98 and 1.07**. A minimum is decided by whichever run
-   caught the quietest slice; a sum over paired runs averages it. The claim and its 10% are unchanged.
+8. **The timing test measures the median of twenty paired differences, not a minimum and not a sum.** Probe data on
+   the same machine: the fastest of five runs swung between **0.90 and 1.48** of the other path — below 1.0, which is
+   impossible for the heavier path — and the sum over ten alternating runs that replaced it was then measured failing
+   on the Linux CI host at **+14.2%** while the paired median over eight probes sat between **-4.7 and +2.8 ms**. One
+   pair can differ by 25 ms either way (p90 ≈ 20 ms, worst > 50 ms), so only a median is about the paths; the budget
+   is unchanged. Rendering the JSON report for the same 400-operation model costs **≈0.6 ms against a ≈110 ms run**,
+   which the test also asserts, so the mode cannot become expensive while the end-to-end bound still holds.
 
 ## When to revisit
 

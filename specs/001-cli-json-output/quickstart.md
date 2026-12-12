@@ -150,9 +150,13 @@ dotnet test tests/SharpPortico.Tests/SharpPortico.Tests.csproj -c Release --filt
 ```
 
 Expected: the existing large-spec test still passes, and the added comparison reports the JSON path
-within 10% of the text path on the same 400-operation specification. Both paths are measured as the
-median of five runs after one warm-up run, so a cold start or a noisy CI host cannot decide the
-result.
+within 10% of the text path on the same 400-operation specification. The two paths are measured as
+twenty paired runs - one text run, then one JSON run - and compared by the median of the per-pair
+differences against a tenth of the median text run. The median and the pairing are what make a noisy
+CI host unable to decide the result: the sum that preceded them was measured failing at +14.2% on a
+Linux runner while the paired median sat within ±5 ms, because a single pair can differ by 25 ms
+either way. The same test also renders the report on its own, 200 times, and requires that cost to
+stay under a twentieth of a run.
 
 ## Scenario 10 — The whole suite, both runtimes
 

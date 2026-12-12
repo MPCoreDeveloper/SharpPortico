@@ -195,22 +195,8 @@ internal static class Program
             }
 
             var model = mapped.Model;
-            await stdout.WriteLineAsync($"spec:       {file}").ConfigureAwait(false);
-            await stdout.WriteLineAsync($"service:    {model.ServiceName}").ConfigureAwait(false);
-            await stdout.WriteLineAsync($"namespace:  {model.Namespace}").ConfigureAwait(false);
-            await stdout.WriteLineAsync($"package:    {model.ProtoPackage}").ConfigureAwait(false);
 
-            foreach (var service in model.Services)
-            {
-                await stdout.WriteLineAsync($"rpc:        {service.Name} ({service.RpcMethods.Length})").ConfigureAwait(false);
-                foreach (var rpc in service.RpcMethods)
-                {
-                    await stdout.WriteLineAsync($"  {rpc.Name} - {rpc.HttpMethod} {rpc.OriginalPath} ({rpc.Kind})").ConfigureAwait(false);
-                }
-            }
-
-            await stdout.WriteLineAsync($"messages:   {model.Messages.Length}").ConfigureAwait(false);
-            await stdout.WriteLineAsync($"enums:      {model.Enums.Length}").ConfigureAwait(false);
+            await stdout.WriteAsync(TextSummaryWriter.Format(file, model)).ConfigureAwait(false);
 
             if (outDir is not null)
             {

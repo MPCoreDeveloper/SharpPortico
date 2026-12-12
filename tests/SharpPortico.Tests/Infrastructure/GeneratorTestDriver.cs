@@ -89,6 +89,30 @@ internal static class GeneratorTestDriver
                 : ImmutableDictionary<string, string>.Empty);
     }
 
+    /// <summary>
+    /// The mapped model and the diagnostics that came with it, for a test that has to time what the CLI's report
+    /// writers do to one model rather than time two whole CLI runs.
+    /// </summary>
+    /// <param name="specContent">The specification to map.</param>
+    /// <param name="serviceName">The service name to map to, or <see langword="null"/> for the file's stem.</param>
+    /// <param name="ct">The cancellation token for the pipeline.</param>
+    public static (GrpcModel Model, ImmutableArray<GeneratorDiagnostic> Diagnostics) Model(
+        string specContent,
+        string? serviceName = null,
+        CancellationToken ct = default)
+    {
+        var item = Item(specContent, serviceName, null);
+        var result = OpenApiParser.ParseAndMap(item, ImmutableArray<AdditionalFileRequest>.Empty, ct);
+
+        if (!result.IsSuccess || result.Model is null)
+        {
+            throw new InvalidOperationException(
+                "Mapping failed: " + string.Join(" | ", result.Diagnostics.Select(d => d.ToString())));
+        }
+
+        return (result.Model, result.Diagnostics);
+    }
+
     private static OpenApiWorkItem Item(
         string specContent,
         string? serviceName,

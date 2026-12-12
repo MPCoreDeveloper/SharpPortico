@@ -224,20 +224,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **`SP1002` no longer claims the parser cannot read 3.1**, because it can. The 3.1 rewrite still runs, so
     `SP1002`/`SP1003` keep their meaning and their tests; retiring it is the next step, now that the fidelity
     reporting can read the 3.1 model directly instead of rewriting text.
-- **A performance test compares the two paths by their totals over ten alternating runs, and runs alone.** The 10%
-  budget in `The_Json_Report_Costs_At_Most_Ten_Percent_Over_The_Text_Summary` was measured with a median first, then
-  with the fastest of five; both estimators were the problem, not the paths. Measured repeatedly, the fastest of
-  five swung between **0.90 and 1.48** of the other path - below 1.0, which the JSON report cannot be, because it
-  does strictly more work than the summary - while the total over ten *alternating* runs converged on **0.96, 0.98
-  and 1.07** in the same probes. A minimum is decided by whichever run caught the quietest slice of the machine, and
-  that noise is several times the 10% the test is about; a sum over paired runs averages it away and gives both
-  paths the same sequence of machine states. The claim and its 10% are unchanged, and the test passed six runs in a
-  row on the machine that failed two of five with the minimum. The two timing tests also sit in a collection that
-  runs on its own (`[CollectionDefinition(DisableParallelization = true)]`), and the comparison carries
-  `Category=Timing`, which CI uses to run it in a second step without `--coverlet`: a timing test measured beside
-  137 others measures the suite, and instrumentation inflates the JSON path's per-object cost rather than the text
-  summary's - it has been seen at twice its isolated time while the text path barely moved. Everything else, the
-  large-spec generator budget included, is still measured with coverage on.
+- **The performance comparison measures the median of twenty paired runs, and the report's own cost beside it.** The
+  sum over ten alternating runs that shipped in 2.1.0 was measured failing on the Linux CI host - 850 ms of JSON
+  against 744 ms of text, **+14.2%** - while the paired median on the same machines sat between **-4.7 and +2.8 ms**
+  across eight probes. A sum is decided by its outliers: the p90 of one pair is around 20 ms and the worst pair
+  passed 50 ms, so a handful of pauses in one column decide a budget of ~9 ms. The median of twenty paired
+  differences discards them, which is why the failing number and the passing number are both true and only one of
+  them is about the paths. The claim and its 10% are unchanged: JSON-minus-text, compared with a tenth of the text
+  path, so the JSON mode may be cheaper and still pass.
+  A second assertion pins what the whole comparison is about. Rendering the JSON document for the 400-operation
+  model costs **about 0.6 ms against a run of about 110 ms** - measured over 200 renderings, which puts it far above
+  the timer's resolution - so the machine-readable mode is under 1% of the work a CI run does. That assertion fails
+  if the renderer ever grows to a twentieth of a run, which the end-to-end bound would still tolerate.
+  The text summary became `TextSummaryWriter` for this, a sibling of `JsonReportWriter` rather than a block of
+  statements inside `Program`: two units that take a model and return a document, with the golden CLI tests pinning
+  that the bytes did not move. The two timing tests also sit in a collection that runs on its own
+  (`[CollectionDefinition(DisableParallelization = true)]`), and the comparison carries `Category=Timing`, which CI
+  uses to run it in a second step without `--coverlet`: a timing test measured beside 137 others measures the suite,
+  and instrumentation inflates the JSON path's per-object cost rather than the text summary's - it has been seen at
+  twice its isolated time while the text path barely moved. Everything else, the large-spec generator budget
+  included, is still measured with coverage on.
 - **"The Sonar analyzer is clean" is a gate now, not something a reader is asked to trust.**
   `SonarAnalyzer.CSharp` has been part of the build since `1.5.0`, which is what makes a SonarCloud finding a
   local warning - but a warning does not fail a run, so the next finding would have been a line nobody acted on.

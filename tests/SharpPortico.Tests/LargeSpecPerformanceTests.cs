@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
+using SharpPortico.Cli.Reporting;
 using SharpPortico.Tests.Infrastructure;
 using Xunit;
 
@@ -55,20 +57,27 @@ public class LargeSpecPerformanceTests
     }
 
     /// <summary>
-    /// SC-005: the report costs no more than 10% over the summary it sits beside. The two paths are measured
-    /// alternately and compared by their <em>totals</em> over ten runs each, after one warm-up.
+    /// SC-005: the machine-readable mode costs no more than 10% over the human-readable mode on the large-spec
+    /// fixture.
     /// </summary>
     /// <remarks>
-    /// Alternating is what makes the comparison about the paths: measuring all of one path and then all of the
-    /// other lets a slow period - a GC, another test's build, a profiler - land on one side only, and then a fast
-    /// period is compared with a slow one. Interleaved, both see the same sequence of machine states.
     /// <para>
-    /// Summing rather than taking the fastest of each side is the other half, and it was measured rather than
-    /// assumed: across repeated probes the minimum of five runs swung between 0.90 and 1.48 of the other path -
-    /// below 1.0, which the report cannot be, because it does strictly more work than the summary. The minimum is
-    /// decided by whichever run caught the quietest slice of the machine, and that noise is larger than the 10% this
-    /// test is about. The total over ten alternating runs converged on 0.96, 0.98 and 1.07 in the same probes: a
-    /// mean averages the noise away, and pairing the runs makes what is left symmetric.
+    /// Two things make this comparison about the paths instead of about the host. The runs are <em>paired</em> - one
+    /// text run, then one JSON run, twenty times - so a slow period hits both halves of a pair and cancels in the
+    /// difference, and the <see cref="Median"/> of those twenty differences is taken rather than their sum or their
+    /// mean.
+    /// The sum is the estimator this replaced, and it was measured failing on a CI host at 850 ms against 744 ms
+    /// (+14.2%) while the paired median on the same machine sat between -4.7 and +2.8 ms across eight probes: a
+    /// handful of +25 ms outliers in one column decide a sum, and a median discards them. The p90 of a pair is
+    /// around 20 ms and the worst is over 50 ms, so what a single run says about a ~1 ms difference is nothing.
+    /// </para>
+    /// <para>
+    /// The budget is a tenth of the <em>text</em> path, which is what the requirement says, and the difference is
+    /// measured as JSON minus text so the sign is meaningful: the JSON mode may be cheaper and still pass, because
+    /// the claim is an upper bound. A second assertion pins the report's own cost against the run, because that is
+    /// the number this whole comparison is about: rendering the JSON document takes about 0.6 ms against a run of
+    /// about 110 ms, and if it ever grew to a twentieth of a run the bound below would still hold while the mode had
+    /// become expensive.
     /// </para>
     /// </remarks>
     [Fact]
@@ -77,37 +86,74 @@ public class LargeSpecPerformanceTests
     {
         using var directory = new CliHarness.TempDirectory();
         var spec = directory.PathOf("large.yaml");
-        await File.WriteAllTextAsync(spec, LargeSpecBuilder.Build(operations: 400, propertiesPerSchema: 5));
+        var content = LargeSpecBuilder.Build(operations: 400, propertiesPerSchema: 5);
+        await File.WriteAllTextAsync(spec, content);
 
         // One warm-up per path before anything is timed.
         await MeasureAsync(spec, "--format", "text");
         await MeasureAsync(spec, "--format", "json");
 
-        var (text, json) = await InterleavedTotalsAsync(spec);
-
-        _output.WriteLine($"text total of ten {text.TotalMilliseconds:F0} ms, json total of ten {json.TotalMilliseconds:F0} ms");
-        Assert.True(
-            json <= text * 1.10,
-            $"the JSON path took {json.TotalMilliseconds:F0} ms against {text.TotalMilliseconds:F0} ms of text, more than the 10% budget");
-    }
-
-    /// <summary>
-    /// The total time of ten runs of each path, taken alternately so both see the same machine.
-    /// </summary>
-    /// <param name="spec">The specification both paths run over.</param>
-    /// <returns>The total time of the text summary and of the JSON report.</returns>
-    private static async Task<(TimeSpan Text, TimeSpan Json)> InterleavedTotalsAsync(string spec)
-    {
-        var text = TimeSpan.Zero;
-        var json = TimeSpan.Zero;
-
-        for (var i = 0; i < 10; i++)
+        var text = new List<double>(Samples);
+        var differences = new List<double>(Samples);
+        for (var i = 0; i < Samples; i++)
         {
-            text += await MeasureAsync(spec, "--format", "text");
-            json += await MeasureAsync(spec, "--format", "json");
+            var textRun = await MeasureAsync(spec, "--format", "text");
+            var jsonRun = await MeasureAsync(spec, "--format", "json");
+
+            text.Add(textRun.TotalMilliseconds);
+            differences.Add(jsonRun.TotalMilliseconds - textRun.TotalMilliseconds);
         }
 
-        return (text, json);
+        var textMedian = Median(text);
+        var differenceMedian = Median(differences);
+
+        _output.WriteLine(
+            $"text median {textMedian:F1} ms, json-minus-text median {differenceMedian:F2} ms, " +
+            $"budget {textMedian * 0.10:F1} ms (worst pair {differences.Max():F1} ms)");
+
+        Assert.True(
+            differenceMedian <= textMedian * 0.10,
+            $"asking for JSON costs {differenceMedian:F1} ms more than asking for text on the median pair, " +
+            $"more than the 10% budget of {textMedian * 0.10:F1} ms");
+
+        // What the report itself costs, isolated from the mapping both modes share: two hundred renderings of one
+        // model, so the measurement is far above the timer's resolution and far below a single run's noise.
+        var (model, diagnostics) = GeneratorTestDriver.Model(content, serviceName: "LargeService");
+        var report = MappingReport.From(spec, model, diagnostics);
+
+        _ = TextSummaryWriter.Format(spec, model);
+        _ = JsonReportWriter.Serialize(report);
+
+        var renderJson = Stopwatch.StartNew();
+        for (var i = 0; i < Renderings; i++) _ = JsonReportWriter.Serialize(report);
+        renderJson.Stop();
+
+        var perRun = renderJson.Elapsed.TotalMilliseconds / Renderings;
+        _output.WriteLine($"rendering the JSON report {perRun:F2} ms per run against a run of {textMedian:F1} ms");
+
+        Assert.True(
+            perRun <= textMedian * 0.05,
+            $"rendering the JSON report costs {perRun:F2} ms, more than a twentieth of the {textMedian:F1} ms run " +
+            "it reports on");
+    }
+
+    /// <summary>The number of paired runs the end-to-end comparison uses.</summary>
+    private const int Samples = 20;
+
+    /// <summary>The number of renderings the report-cost comparison measures.</summary>
+    private const int Renderings = 200;
+
+    /// <summary>The median of <paramref name="values"/>, the estimator a noisy host cannot decide.</summary>
+    /// <param name="values">One measurement per run or per pair.</param>
+    /// <returns>The middle value, or the mean of the two middle values.</returns>
+    private static double Median(List<double> values)
+    {
+        var sorted = values.Order().ToArray();
+        var middle = sorted.Length / 2;
+
+        return sorted.Length % 2 == 1
+            ? sorted[middle]
+            : (sorted[middle - 1] + sorted[middle]) / 2;
     }
 
     private static async Task<TimeSpan> MeasureAsync(string spec, params string[] options)
