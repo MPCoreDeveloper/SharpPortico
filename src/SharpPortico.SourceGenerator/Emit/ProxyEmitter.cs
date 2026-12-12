@@ -108,7 +108,7 @@ internal static class ProxyEmitter
         if (bodyField is not null)
         {
             var bodyMsg = model.Messages.First(m => m.Name == bodyField.TypeName);
-            w.Line($"if (request.Body is not null) body = global::System.Text.Encoding.UTF8.GetBytes(Serialize{camel(bodyMsg.Name)}(request.Body));");
+            w.Line($"if (request.Body is not null) body = global::System.Text.Encoding.UTF8.GetBytes(Serialize{Camel(bodyMsg.Name)}(request.Body));");
         }
         w.Line();
 
@@ -127,7 +127,7 @@ internal static class ProxyEmitter
         w.Open();
         w.Line("cacheHit = true;");
         w.Line($"var hit = new {rpc.ResponseType}();");
-        w.Line($"Parse{camel(respMsg.Name)}(cached, hit);");
+        w.Line($"Parse{Camel(respMsg.Name)}(cached, hit);");
         w.Line("LogAudit(context, identity, \"" + rpc.Name + "\", cacheHit);");
         w.Line("return hit;");
         w.Close();
@@ -158,7 +158,7 @@ internal static class ProxyEmitter
         w.Close();
         w.Line("}");
         w.Line($"var result = new {rpc.ResponseType}();");
-        w.Line($"Parse{camel(respMsg.Name)}(restResponse.Body, result);");
+        w.Line($"Parse{Camel(respMsg.Name)}(restResponse.Body, result);");
         w.Line("if (isRead && !bypass && _cache is not null) _cache.Set(cacheKey, restResponse.Body, _options.CacheTtl);");
         w.Line("return result;");
         w.Close();
@@ -183,7 +183,7 @@ internal static class ProxyEmitter
 
         foreach (var msg in model.Messages)
         {
-            w.Line($"private static string Serialize{camel(msg.Name)}({msg.Name} msg)");
+            w.Line($"private static string Serialize{Camel(msg.Name)}({msg.Name} msg)");
             w.Line("{");
             w.Open();
             w.Line("var sb = new global::System.Text.StringBuilder();");
@@ -208,7 +208,7 @@ internal static class ProxyEmitter
             w.Close();
             w.Line("}");
 
-            w.Line($"private static void Parse{camel(msg.Name)}Element(global::System.Text.Json.JsonElement el, {msg.Name} msg)");
+            w.Line($"private static void Parse{Camel(msg.Name)}Element(global::System.Text.Json.JsonElement el, {msg.Name} msg)");
             w.Line("{");
             w.Open();
             w.Line("if (el.ValueKind == global::System.Text.Json.JsonValueKind.Null) return;");
@@ -223,12 +223,12 @@ internal static class ProxyEmitter
             w.Close();
             w.Line("}");
 
-            w.Line($"private static void Parse{camel(msg.Name)}(byte[] body, {msg.Name} msg)");
+            w.Line($"private static void Parse{Camel(msg.Name)}(byte[] body, {msg.Name} msg)");
             w.Line("{");
             w.Open();
             w.Line("if (body.Length == 0) return;");
             w.Line("using var doc = global::System.Text.Json.JsonDocument.Parse(body);");
-            w.Line($"Parse{camel(msg.Name)}Element(doc.RootElement, msg);");
+            w.Line($"Parse{Camel(msg.Name)}Element(doc.RootElement, msg);");
             w.Close();
             w.Line("}");
             w.Line();
@@ -244,7 +244,7 @@ internal static class ProxyEmitter
             w.Line($"var {first} = true;");
             if (f.Kind == FieldKind.Message)
             {
-                w.Line($"foreach (var item in msg.{f.Name}) {{ if (!{first}) sb.Append(','); {first} = false; sb.Append(Serialize{camel(MessageType(f))}(item)); }}");
+                w.Line($"foreach (var item in msg.{f.Name}) {{ if (!{first}) sb.Append(','); {first} = false; sb.Append(Serialize{Camel(MessageType(f))}(item)); }}");
             }
             else
             {
@@ -287,7 +287,7 @@ internal static class ProxyEmitter
                 w.Line($"sb.Append('\\\"').Append(global::System.Convert.ToBase64String(msg.{f.Name}.ToByteArray())).Append('\\\"');");
                 break;
             case FieldKind.Message:
-                w.Line($"if (msg.{f.Name} is not null) sb.Append(Serialize{camel(MessageType(f))}(msg.{f.Name})); else sb.Append(\"null\");");
+                w.Line($"if (msg.{f.Name} is not null) sb.Append(Serialize{Camel(MessageType(f))}(msg.{f.Name})); else sb.Append(\"null\");");
                 break;
             default:
                 w.Line($"sb.Append(global::System.Globalization.CultureInfo.InvariantCulture, $\"{{msg.{f.Name}}}\");");
@@ -315,7 +315,7 @@ internal static class ProxyEmitter
         {
             w.Line($"if (el.ValueKind == global::System.Text.Json.JsonValueKind.Object && msg.{singleMsg.Name} is null)");
             w.Open();
-            w.Line($"{{ var n = new {MessageType(singleMsg)}(); Parse{camel(MessageType(singleMsg))}Element(el, n); msg.{singleMsg.Name} = n; }}");
+            w.Line($"{{ var n = new {MessageType(singleMsg)}(); Parse{Camel(MessageType(singleMsg))}Element(el, n); msg.{singleMsg.Name} = n; }}");
             w.Close();
             return;
         }
@@ -327,7 +327,7 @@ internal static class ProxyEmitter
         {
             w.Line($"if (el.ValueKind == global::System.Text.Json.JsonValueKind.Array)");
             w.Open();
-            w.Line($"foreach (var itemEl in el.EnumerateArray()) {{ var n = new {MessageType(singleRepeatedMsg)}(); Parse{camel(MessageType(singleRepeatedMsg))}Element(itemEl, n); msg.{singleRepeatedMsg.Name}.Add(n); }}");
+            w.Line($"foreach (var itemEl in el.EnumerateArray()) {{ var n = new {MessageType(singleRepeatedMsg)}(); Parse{Camel(MessageType(singleRepeatedMsg))}Element(itemEl, n); msg.{singleRepeatedMsg.Name}.Add(n); }}");
             w.Close();
         }
     }
@@ -343,7 +343,7 @@ internal static class ProxyEmitter
             w.Open();
             if (f.Kind == FieldKind.Message)
             {
-                w.Line($"foreach (var itemEl in {e}.EnumerateArray()) {{ var item = new {MessageType(f)}(); Parse{camel(MessageType(f))}Element(itemEl, item); {prop}.Add(item); }}");
+                w.Line($"foreach (var itemEl in {e}.EnumerateArray()) {{ var item = new {MessageType(f)}(); Parse{Camel(MessageType(f))}Element(itemEl, item); {prop}.Add(item); }}");
             }
             else
             {
@@ -370,7 +370,7 @@ internal static class ProxyEmitter
                 w.Line($"{prop} = {e}.ValueKind == global::System.Text.Json.JsonValueKind.Null ? string.Empty : {e}.GetString() ?? string.Empty;");
                 break;
             case FieldKind.Message:
-                w.Line($"if ({e}.ValueKind != global::System.Text.Json.JsonValueKind.Null) {{ var nested = new {MessageType(f)}(); Parse{camel(MessageType(f))}Element({e}, nested); {prop} = nested; }}");
+                w.Line($"if ({e}.ValueKind != global::System.Text.Json.JsonValueKind.Null) {{ var nested = new {MessageType(f)}(); Parse{Camel(MessageType(f))}Element({e}, nested); {prop} = nested; }}");
                 break;
             case FieldKind.Int32:
                 w.Line($"{prop} = {e}.GetInt32();");
@@ -451,7 +451,7 @@ internal static class ProxyEmitter
         _ => "global::System.Convert.ToString(" + RequestPrefix + f.Name + ", global::System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty"
     };
 
-    private static string camel(string s) => char.ToLowerInvariant(s[0]) + s.Substring(1);
+    private static string Camel(string s) => char.ToLowerInvariant(s[0]) + s.Substring(1);
 
     /// <summary>
     /// The C# type name a message-kind field holds.

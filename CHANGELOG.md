@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.1.1] - 2026-12-12
 
 ### Fixed
+- **The analyzer gate reads every severity, not just the ones a build prints, and the two findings it was missing are
+  fixed.** `dotnet build` reports a warning and reports *nothing* for a diagnostic at info severity - measured, not
+  assumed: 536 lines of `-v n` build output contained zero `: info ` lines. The gate therefore grepped
+  `: warning S` and could only ever be as green as the compiler's own log, which is not the same thing as the tree
+  a reader and an editor see. `dotnet format analyzers --severity info` listed two diagnostics no build had ever
+  printed - an `IDE1006` naming rule on a private method named `camel` in `ProxyEmitter`, and `SYSLIB1045` on a
+  `Regex.Matches` call in the tests. Both are fixed at the site (`Camel`, and `[GeneratedRegex]` with the class made
+  `partial`), and the step now asks the analyzers with no severity floor and fails on anything it lists, so "no
+  analyzer diagnostic at any severity" means the same thing in CI as in an editor.
+  The step is `pwsh` rather than `bash` because the report is JSON: `jq` is not on a developer's Windows machine, so
+  a `jq`-based gate could not be run outside CI - and a gate that cannot be run locally is one nobody debugs before
+  pushing. It fails closed: a missing report or an unreadable shape fails the step instead of reading as clean. Both
+  directions were checked by running the step extracted from the workflow itself - a planted `Regex.IsMatch` failed
+  it with `SYSLIB1045` named (exit 1) while the tree as it stands passes (exit 0).
 - **A `BaseUrl` that is a bare path is refused again, on every platform.** The eager proxy validation added below
   asked `Uri.TryCreate(…, UriKind.Absolute)` and stopped there, which is not the same question on both platforms:
   on Unix `/pets` *is* an absolute URI - it parses as `file:///pets` - so the check accepted a value no HTTP client

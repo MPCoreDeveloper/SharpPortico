@@ -243,6 +243,7 @@ one trailing newline, and identical between runs and between operating systems.
 | the emitted code is readable by every compiler a consumer may use | `GeneratedCodeCompilationTests` compiles the emission at `LanguageVersion.CSharp14` **and** `LanguageVersion.CSharp15` |
 | the JSON report is byte-identical across platforms | CI regenerates it on Linux and diffs it against the committed golden file |
 | the documented version is the packaged version | CI greps `Directory.Build.props` and every install line against it |
+| no analyzer reports anything, at any severity | CI fails on a Sonar rule in the build log *and* on anything `dotnet format analyzers --severity info` lists, because a build prints no line at all for an info-severity diagnostic - a planted `SYSLIB1045` proves it: the report names it, the log does not |
 
 `optional` fields need `protoc` 3.15 or newer — the first release that accepts proto3 presence without an experimental
 flag. Everything else about the descriptor is plain proto3.

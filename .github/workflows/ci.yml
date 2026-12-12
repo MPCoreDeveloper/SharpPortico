@@ -45,17 +45,56 @@ jobs:
           dotnet build SharpPortico.slnx -c Release --no-restore 2>&1 | tee build.log
 
       # SonarAnalyzer.CSharp is the analyzer the SonarCloud project applies, so a finding it raises is the same
-      # finding, and it arrives as a warning in the log above. Nothing fails on a warning, which is why this step
-      # exists: "the analyzer is clean" becomes a gate instead of something a reader is asked to trust. The
-      # failure names the rule ids rather than reprinting the log, and the fix is either the code or a
-      # suppression at the site carrying the rule id and the reason - never a project-wide exclusion.
-      - name: The Sonar analyzer reports nothing
+      # finding. A warning fails nothing on its own, which is why this step exists - but the log is not the whole
+      # story: `dotnet build` prints warnings and prints *nothing* for a diagnostic at info severity, and that is
+      # where the code-style and platform rules live. Measured, not assumed: a planted `Regex.IsMatch(s, "SP\d{4}")`
+      # produces `SYSLIB1045 info` in the report below and no line at all in the build log, so the previous
+      # warning-only grep called that tree clean. This step reads both - the log for what a compiler build reports,
+      # `dotnet format analyzers --severity info` for everything else.
+      #
+      # The fix is either the code or a suppression at the site carrying the rule id and the reason - never a
+      # project-wide exclusion.
+      - name: The analyzers report nothing, at any severity
+        shell: pwsh
         run: |
-          if grep -nE ': warning S[0-9]+' build.log; then
-            echo "::error title=Sonar finding::The build reports at least one Sonar rule (see above); fix it, or suppress it at the site with the rule id and the reason beside it."
-            exit 1
-          fi
-          echo 'no Sonar rule reported'
+          $failed = $false
+
+          $sonar = Select-String -Path build.log -Pattern ': (warning|info|error) S[0-9]+'
+          if ($sonar) {
+            $sonar | ForEach-Object { $_.Line }
+            Write-Host '::error title=Sonar finding::The build reports at least one Sonar rule (see above); fix it, or suppress it at the site with the rule id and the reason beside it.'
+            $failed = $true
+          }
+
+          $report = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) 'format-report'
+          Remove-Item -Recurse -Force $report -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $report | Out-Null
+
+          # Exit code 2 means "this would change something", which is not the answer to read here - the report is.
+          dotnet format analyzers SharpPortico.slnx --verify-no-changes --severity info --no-restore `
+            --report $report *> format.log
+
+          $json = Join-Path $report 'format-report.json'
+          if (-not (Test-Path $json)) {
+            Write-Host '::error title=The analyzers could not be asked::dotnet format wrote no report, so nothing was checked. format.log is in the log above.'
+            $failed = $true
+          }
+          else {
+            # The report lists a file and what it would change; a file with nothing to change is not listed, so any
+            # entry at all is a finding. Read as JSON rather than as text: a shape change throws here instead of
+            # reading as "clean".
+            $findings = @(Get-Content -Raw $json | ConvertFrom-Json) |
+              ForEach-Object { $file = $_.FilePath; $_.FileChanges | ForEach-Object { "$file($($_.LineNumber),$($_.CharNumber)): $($_.DiagnosticId) $($_.FormatDescription)" } }
+
+            if ($findings.Count -gt 0) {
+              $findings | ForEach-Object { $_ }
+              Write-Host '::error title=Analyzer finding::The analyzers report at least one diagnostic at info severity or above, which a build does not fail on (see above). Fix it, or suppress it at the site with the rule id and the reason beside it.'
+              $failed = $true
+            }
+          }
+
+          if ($failed) { exit 1 }
+          Write-Host 'no analyzer diagnostic at any severity'
 
       # The document is a compatibility surface across operating systems: the golden file is produced on Windows
       # and regenerated here, so a separator, an encoding or a newline that only holds on one of them fails the

@@ -17,10 +17,14 @@ namespace SharpPortico.Tests;
 /// The machine-readable document is the interface a CI gate programs against, so every field, every stream and
 /// every exit code in <c>specs/001-cli-json-output/contracts/cli.md</c> is asserted here rather than described.
 /// </summary>
-public class CliJsonReportTests
+public partial class CliJsonReportTests
 {
     /// <summary>The RPC order <see cref="OrderedSpec"/> declares, which is not alphabetical.</summary>
     private static readonly string[] DeclaredOrder = ["Zulu", "Alpha", "Mike"];
+
+    /// <summary>The diagnostic ids a text summary prints, which the document must carry in the same order.</summary>
+    [GeneratedRegex(@"SP\d{4}", RegexOptions.None)]
+    private static partial Regex DiagnosticId();
 
     [Fact]
     public async Task A_Mapped_Spec_Becomes_One_Document()
@@ -304,7 +308,7 @@ public class CliJsonReportTests
             .Select(diagnostic => diagnostic.GetProperty("id").GetString())
             .ToArray();
 
-        var textIds = Regex.Matches(fleetTextError, @"SP\d{4}").Select(match => match.Value).ToArray();
+        var textIds = DiagnosticId().Matches(fleetTextError).Select(match => match.Value).ToArray();
 
         Assert.NotEmpty(textIds);
         Assert.Equal(textIds, jsonIds);
