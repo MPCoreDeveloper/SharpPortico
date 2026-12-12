@@ -10,34 +10,80 @@ jobs:
   build-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup .NET (both supported runtimes)
-        uses: actions/setup-dotnet@v4
+      - name: Setup .NET (the supported runtime)
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            10.0.x
-            11.0.100-rc.1.26425.128
+            11.0.x
+          # The central package file is the lock file here: versions live in one place, so it is what the
+          # NuGet cache is keyed on. Without `cache` every run downloads the whole graph again.
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
 
       - name: Restore
         run: dotnet restore SharpPortico.slnx
 
+      # A dependency that carries a known advisory is a fact about the build, not something to find out from a
+      # consumer's audit later. `--vulnerable` reports "has no vulnerable packages" when the graph is clean, so
+      # the failure pattern is the "following" sentence rather than the word "vulnerable".
+      - name: No dependency has a known vulnerability
+        run: |
+          output="$(dotnet list SharpPortico.slnx package --vulnerable --include-transitive)"
+          echo "$output"
+          if printf '%s' "$output" | grep -q 'has the following vulnerable packages'; then
+            echo "::error title=Vulnerable dependency::The graph above carries a known advisory; update the package named there."
+            exit 1
+          fi
+
       - name: Build
-        run: dotnet build SharpPortico.slnx -c Release --no-restore
+        run: |
+          set -o pipefail
+          dotnet build SharpPortico.slnx -c Release --no-restore 2>&1 | tee build.log
+
+      # SonarAnalyzer.CSharp is the analyzer the SonarCloud project applies, so a finding it raises is the same
+      # finding, and it arrives as a warning in the log above. Nothing fails on a warning, which is why this step
+      # exists: "the analyzer is clean" becomes a gate instead of something a reader is asked to trust. The
+      # failure names the rule ids rather than reprinting the log, and the fix is either the code or a
+      # suppression at the site carrying the rule id and the reason - never a project-wide exclusion.
+      - name: The Sonar analyzer reports nothing
+        run: |
+          if grep -nE ': warning S[0-9]+' build.log; then
+            echo "::error title=Sonar finding::The build reports at least one Sonar rule (see above); fix it, or suppress it at the site with the rule id and the reason beside it."
+            exit 1
+          fi
+          echo 'no Sonar rule reported'
 
       # The document is a compatibility surface across operating systems: the golden file is produced on Windows
       # and regenerated here, so a separator, an encoding or a newline that only holds on one of them fails the
       # build instead of a consumer's pipeline.
       - name: The JSON report is byte-identical on Linux
         run: |
-          cli=$(find src/SharpPortico.Cli/bin/Release/net10.0 -maxdepth 1 -name 'SharpPortico.Cli.dll' -print -quit)
+          cli=$(find src/SharpPortico.Cli/bin/Release/net11.0 -maxdepth 1 -name 'SharpPortico.Cli.dll' -print -quit)
           test -n "$cli" || { echo 'the CLI was not built, so the report cannot be regenerated'; exit 1; }
 
           dotnet "$cli" generate tests/SharpPortico.Tests/openapi/petstore.yaml --format json > /tmp/petstore.report.json
           diff -u tests/SharpPortico.Tests/openapi/petstore.report.json /tmp/petstore.report.json
 
       - name: Test
-        run: dotnet test tests/SharpPortico.Tests/SharpPortico.Tests.csproj -c Release --no-restore
+        # The one timing comparison is excluded here and run in the step below: it compares two code paths against
+        # each other, and coverage instrumentation inflates the JSON report's per-object cost rather than the text
+        # summary's, which turns a 10% budget into a measurement of the instrumentation. Everything else, including
+        # the large-spec generator budget, is measured with coverage on.
+        #
+        # --maximum-failed-tests and --timeout are dotnet test's run-level options (.NET 11), which is why they come
+        # before the '--' that hands the rest to the test application. The first failure stops the run, so the log is
+        # the test that broke rather than a hundred that did not, and a wedged run is a red job after fifteen minutes
+        # instead of a runner spending its full allowance.
+        run: dotnet test tests/SharpPortico.Tests/SharpPortico.Tests.csproj -c Release --no-restore --maximum-failed-tests 1 --timeout 15m -- --coverlet --filter-not-trait "Category=Timing"
+
+      - name: Test (timing)
+        # The same two run-level guards: five minutes is generous for a comparison that takes seconds, and a hang
+        # here is a red job rather than a runner sitting still.
+        run: dotnet test tests/SharpPortico.Tests/SharpPortico.Tests.csproj -c Release --no-restore --maximum-failed-tests 1 --timeout 5m -- --filter-trait "Category=Timing"
 
       - name: Pack SourceGenerator
         run: dotnet pack src/SharpPortico.SourceGenerator/SharpPortico.SourceGenerator.csproj -c Release --no-restore
@@ -71,7 +117,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
 
-          cli=$(find src/SharpPortico.Cli/bin/Release/net10.0 -maxdepth 1 -name 'SharpPortico.Cli.dll' -print -quit)
+          cli=$(find src/SharpPortico.Cli/bin/Release/net11.0 -maxdepth 1 -name 'SharpPortico.Cli.dll' -print -quit)
           test -n "$cli" || { echo 'the CLI was not built, so no descriptor can be inspected'; exit 1; }
 
           bash ./.github/scripts/check-protos.sh "$cli" /usr/include
@@ -123,20 +169,23 @@ jobs:
   native-aot:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup .NET (both supported runtimes)
-        uses: actions/setup-dotnet@v4
+      - name: Setup .NET (the supported runtime)
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            10.0.x
-            11.0.100-rc.1.26425.128
+            11.0.x
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
 
       - name: The generated code survives a native image
         run: |
-          dotnet publish samples/NativeAotExample/NativeAotExample.csproj -c Release -f net10.0 -r win-x64
+          dotnet publish samples/NativeAotExample/NativeAotExample.csproj -c Release -f net11.0 -r win-x64
 
-          $publish = 'samples/NativeAotExample/bin/Release/net10.0/win-x64/publish'
+          $publish = 'samples/NativeAotExample/bin/Release/net11.0/win-x64/publish'
           $exe = Join-Path $publish 'NativeAotExample.exe'
           if (-not (Test-Path $exe)) { throw "the publish produced no native image at $exe" }
 

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- The sample consumes the generator as a package would, so it is built on both runtimes. -->
+    <!-- The sample consumes the generator as a package would, so it is built on the shipped runtime. -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <RootNamespace>SharpPortico.Samples.GrpcServerExample</RootNamespace>
     <OutputType>Exe</OutputType>
@@ -25,11 +25,23 @@
                       ReferenceOutputAssembly="false"
                       OutputItemType="Analyzer"
                       PrivateAssets="all" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.Readers.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpYaml.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpPortico.Abstractions.dll" />
   </ItemGroup>
+
+  <!--
+    The generator's folder travels with it: since Microsoft.OpenApi 3.x the reader needs System.Text.Json, the
+    YAML reader package and their closure, which the analyzer package ships beside the generator for the same
+    reason. This is a target rather than a plain item because a wildcard in an ItemGroup is expanded when the
+    project is evaluated - before the referenced generator has been built - and would find an empty folder.
+    Everything except the compiler assemblies (which the host already has) and the generator itself (added above
+    as a project reference; registering it twice would run it twice) is registered, so a dependency added to the
+    package cannot be forgotten here one at a time.
+  -->
+  <Target Name="AddGeneratorDependencies" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <Analyzer Include="$(SharpPorticoGeneratorOutDir)*.dll"
+                Exclude="$(SharpPorticoGeneratorOutDir)Microsoft.CodeAnalysis*.dll;$(SharpPorticoGeneratorOutDir)SharpPortico.SourceGenerator.dll" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />

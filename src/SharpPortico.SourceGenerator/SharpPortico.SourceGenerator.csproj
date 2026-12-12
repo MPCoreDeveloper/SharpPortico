@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>$(SharpPorticoGeneratorTargetFramework)</TargetFramework>
+    <!-- The analyzer names its own language version; see SharpPorticoGeneratorLangVersion in Directory.Build.props. -->
+    <LangVersion>$(SharpPorticoGeneratorLangVersion)</LangVersion>
     <RootNamespace>SharpPortico.Generator</RootNamespace>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
@@ -11,6 +13,12 @@
     <IncludeBuildOutput>true</IncludeBuildOutput>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <PackageId>SharpPortico.SourceGenerator</PackageId>
+    <!--
+      The analyzer's dependencies have to travel with it: Roslyn loads them from the folder it found the
+      analyzer in, and a netstandard2.0 build of this project does not copy package assemblies to its output by
+      default. This makes the output folder the closure that gets packed below.
+    -->
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <Description>Incremental source generator that converts OpenAPI 3.0/3.1 specifications into gRPC services, protobuf messages and modern C# 14 client/server wrappers.</Description>
   </PropertyGroup>
 
@@ -18,8 +26,15 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" PrivateAssets="all" />
     <PackageReference Include="Microsoft.OpenApi" PrivateAssets="all" GeneratePathProperty="true" />
-    <PackageReference Include="Microsoft.OpenApi.Readers" PrivateAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="SharpYaml" PrivateAssets="all" GeneratePathProperty="true" />
+    <!--
+      Microsoft.OpenApi 3.x's netstandard2.0 asset needs System.Text.Json, and so does SharpYaml 3.x, which asks
+      for 10.0.15. The override pins the newest release of that line rather than the .NET 11 one, so what travels
+      to the analyzer folder is what a netstandard2.0 host resolves, and 10.0.16 is the first release of the line
+      without the advisories 10.0.15 carries. System.IO.Pipelines arrives with it; System.Text.Json 10 needs it
+      and 8 did not, which is why it is packed below.
+    -->
+    <PackageReference Include="System.Text.Json" PrivateAssets="all" VersionOverride="10.0.16" />
     <!--
       Not used by the generator, but used by what it emits: the generated code registers the service with
       IServiceCollection by default (EmitDependencyInjection defaults to true), so a consumer cannot compile
@@ -34,12 +49,28 @@
     <ProjectReference Include="..\SharpPortico.Abstractions\SharpPortico.Abstractions.csproj" PrivateAssets="all" />
   </ItemGroup>
 
-  <!-- Ship Microsoft.OpenApi assemblies inside the analyzer package -->
+  <!-- Ship the OpenAPI reader and the assemblies it needs inside the analyzer package -->
   <ItemGroup>
     <None Include="$(PkgMicrosoft_OpenApi)\lib\netstandard2.0\Microsoft.OpenApi.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(PkgMicrosoft_OpenApi_Readers)\lib\netstandard2.0\Microsoft.OpenApi.Readers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
     <None Include="$(PkgSharpYaml)\lib\netstandard2.0\SharpYaml.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
-    <None Include="$(OutputPath)\SharpPortico.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)\SharpPortico.Abstractions.dll')" />
+    <!--
+      Microsoft.OpenApi 3.x's netstandard2.0 asset needs System.Text.Json, and this is the closure a
+      netstandard2.0 consumer of it resolves (checked with a throwaway restore against nuget.org, not guessed).
+      Shipping them is what makes the generator usable from a compiler that does not have them - Visual Studio
+      on .NET Framework, where the analytic host is not the .NET 11 runtime. They come from this project's own
+      output folder, so what ships is what the build resolved.
+    -->
+    <None Include="$(OutputPath)System.Text.Json.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Text.Json.dll')" />
+    <None Include="$(OutputPath)System.Text.Encodings.Web.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Text.Encodings.Web.dll')" />
+    <None Include="$(OutputPath)Microsoft.Bcl.AsyncInterfaces.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)Microsoft.Bcl.AsyncInterfaces.dll')" />
+    <None Include="$(OutputPath)System.Buffers.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Buffers.dll')" />
+    <None Include="$(OutputPath)System.Memory.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Memory.dll')" />
+    <None Include="$(OutputPath)System.Numerics.Vectors.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Numerics.Vectors.dll')" />
+    <None Include="$(OutputPath)System.Runtime.CompilerServices.Unsafe.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Runtime.CompilerServices.Unsafe.dll')" />
+    <None Include="$(OutputPath)System.Threading.Tasks.Extensions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Threading.Tasks.Extensions.dll')" />
+    <None Include="$(OutputPath)System.IO.Pipelines.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.IO.Pipelines.dll')" />
+    <None Include="$(OutputPath)System.Collections.Immutable.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)System.Collections.Immutable.dll')" />
+    <None Include="$(OutputPath)SharpPortico.Abstractions.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" Condition="Exists('$(OutputPath)\SharpPortico.Abstractions.dll')" />
   </ItemGroup>
 
   <!--
@@ -68,11 +99,9 @@
   </ItemGroup>
 
 
-  <!-- Copy OpenAPI deps next to the analyzer so project-reference usage works too -->
-  <Target Name="CopyOpenApiDependencies" AfterTargets="Build">
-    <Copy SourceFiles="$(PkgMicrosoft_OpenApi)\lib\netstandard2.0\Microsoft.OpenApi.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(PkgMicrosoft_OpenApi_Readers)\lib\netstandard2.0\Microsoft.OpenApi.Readers.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
-    <Copy SourceFiles="$(PkgSharpYaml)\lib\netstandard2.0\SharpYaml.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
-  </Target>
-
+  <!--
+    The dependencies land next to the analyzer without a copy step: CopyLocalLockFileAssemblies above copies the
+    resolved graph into the output folder, so a project that references this one as an <Analyzer> finds
+    Microsoft.OpenApi.dll and System.Text.Json.dll beside it - the same layout a consumer gets from the package.
+  -->
 </Project>

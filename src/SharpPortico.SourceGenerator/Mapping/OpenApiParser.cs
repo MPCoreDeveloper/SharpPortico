@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Threading;
-using Microsoft.OpenApi.Models;
-using Microsoft.OpenApi.Readers;
+using Microsoft.OpenApi;
+using Microsoft.OpenApi.Reader;
 using SharpPortico.Generator.Model;
 
 namespace SharpPortico.Generator.Mapping;
@@ -25,7 +26,7 @@ internal static class OpenApiParser
 
         // 1) Resolve content (attribute requests carry it lazily)
         var content = ResolveContent(item, files);
-        if (string.IsNullOrEmpty(content))
+        if (content is null || content.Length == 0)
         {
             return ParseResult.Failure(item, new GeneratorDiagnostic(
                 Diagnostics.Diagnostics.CannotParseOpenApiFile,
@@ -56,12 +57,16 @@ internal static class OpenApiParser
 
         // 3) Derive names
         var serviceName = DeriveServiceName(item, document);
-        var ns = string.IsNullOrWhiteSpace(item.NamespaceName) ? serviceName : item.NamespaceName;
+        var ns = item.NamespaceName is { } configuredNamespace && !string.IsNullOrWhiteSpace(configuredNamespace)
+            ? configuredNamespace
+            : serviceName;
         var protoPackage = ns.ToLowerInvariant();
 
-        // 4) Map schemas
-        var schemaMapper = new SchemaMapper(document, ct);
-        var allMessages = MapComponentSchemas(document, schemaMapper, ct);
+        // 4) Map schemas. The components are projected once into the 3.0-shaped view the mapper reads, so the
+        //    mapping rules are about OpenAPI's vocabulary rather than about the reader's types.
+        var componentSchemas = ComponentSchemaViews(document);
+        var schemaMapper = new SchemaMapper(componentSchemas, ct);
+        var allMessages = MapComponentMessages(componentSchemas, schemaMapper, ct);
         var allEnums = ImmutableArray.CreateBuilder<EnumModel>();
         allEnums.AddRange(schemaMapper.GetAllEnums());
 
@@ -162,11 +167,24 @@ internal static class OpenApiParser
     {
         try
         {
-            var reader = new OpenApiStringReader();
-            var document = reader.Read(OpenApi31Downgrade.Prepare(content, item, diags), out var readDiagnostic);
-            if (readDiagnostic is not null && readDiagnostic.Errors.Count > 0)
+            // Microsoft.OpenApi 3.x reads 3.0 and 3.1 alike, but the mapping layer speaks the 3.0 vocabulary, so
+            // a 3.1 document is rewritten to it first, with a diagnostic that says what was rewritten (see
+            // OpenApi31Downgrade). External references are not loaded: a document handed to a build must not
+            // make the compiler reach out over the network.
+            var settings = new OpenApiReaderSettings { LoadExternalRefs = false };
+
+            // The syntax is JSON because that is what the rewrite produces: the document is read into a JSON
+            // tree by this generator's own YAML reader (SharpYaml 3's parser events), so the reader downstream
+            // never sees YAML and needs no YAML reader registered - which is what lets the analyzer ship
+            // SharpYaml 3.x, a version the Microsoft.OpenApi.YamlReader package cannot load.
+            var result = OpenApiDocument.Parse(
+                OpenApi31Downgrade.Prepare(content, item, diags),
+                OpenApiConstants.Json,
+                settings);
+            var document = result.Document;
+            if (result.Diagnostic?.Errors is { Count: > 0 } errors)
             {
-                var first = readDiagnostic.Errors[0];
+                var first = errors[0];
                 diags.Add(new GeneratorDiagnostic(
                     Diagnostics.Diagnostics.CannotParseOpenApiFile,
                     new object[] { item.FilePath, first.Message }));
@@ -181,25 +199,39 @@ internal static class OpenApiParser
         }
     }
 
-    private static ImmutableArray<MessageModel>.Builder MapComponentSchemas(
-        OpenApiDocument document, SchemaMapper schemaMapper, CancellationToken ct)
+    /// <summary>Projects the document's component schemas into the view the mapper reads.</summary>
+    /// <param name="document">The parsed document.</param>
+    /// <returns>The views, by the name the document declared them under.</returns>
+    private static Dictionary<string, SchemaView> ComponentSchemaViews(OpenApiDocument document)
+    {
+        var views = new Dictionary<string, SchemaView>(StringComparer.Ordinal);
+        if (document.Components?.Schemas is not { } schemas) return views;
+
+        foreach (var pair in schemas)
+        {
+            if (pair.Key is null) continue;
+            views[pair.Key] = SchemaView.For(pair.Value);
+        }
+
+        return views;
+    }
+
+    private static ImmutableArray<MessageModel>.Builder MapComponentMessages(
+        Dictionary<string, SchemaView> componentSchemas, SchemaMapper schemaMapper, CancellationToken ct)
     {
         var allMessages = ImmutableArray.CreateBuilder<MessageModel>();
-        if (document.Components?.Schemas is not { } schemas) return allMessages;
 
-        foreach (var kvpS in schemas.Where(static s => s.Key is not null))
+        foreach (var pair in componentSchemas)
         {
-            var name = kvpS.Key;
-            var schema = kvpS.Value;
             ct.ThrowIfCancellationRequested();
-            if (SchemaMapper.IsEnum(schema))
+            if (SchemaMapper.IsEnum(pair.Value))
             {
                 // Register with the SchemaMapper so GetAllEnums below reports it exactly once.
-                schemaMapper.MapEnum(name, schema);
+                schemaMapper.MapEnum(pair.Key, pair.Value);
             }
             else
             {
-                var msg = schemaMapper.MapSchemaToMessage(name, schema, isRequest: false, isResponse: false);
+                var msg = schemaMapper.MapSchemaToMessage(pair.Key, pair.Value, isRequest: false, isResponse: false);
                 if (msg is not null) allMessages.Add(msg);
             }
         }
@@ -231,14 +263,14 @@ internal static class OpenApiParser
 
     private static RpcModel? MapOperation(
         string path,
-        OperationType method,
+        System.Net.Http.HttpMethod method,
         OpenApiOperation op,
         OpenApiWorkItem item,
         SchemaMapper schemaMapper,
         ImmutableArray<MessageModel>.Builder messages,
         ref int operIndex)
     {
-        var httpMethod = method.ToString().ToUpperInvariant();
+        var httpMethod = method.Method;
         var opId = string.IsNullOrWhiteSpace(op.OperationId) ? "Op" + operIndex++ + "_" + httpMethod : op.OperationId;
         var methodName = SanitizePascal(opId);
         if (methodName.Length == 0) methodName = httpMethod + "Operation";
@@ -314,8 +346,9 @@ internal static class OpenApiParser
         if (op.Parameters is not { } parameters) return;
         foreach (var p in parameters)
         {
-            if (p.Schema is null) continue;
-            var (_, field) = SchemaMapper.MapParameter(schemaMapper, p, item, ref paramIndex);
+            if (p.Schema is not { } parameterSchema) continue;
+            var (_, field) = SchemaMapper.MapParameter(
+                schemaMapper, p.Name ?? string.Empty, SchemaView.For(parameterSchema), item, ref paramIndex);
             if (field is not null) requestFields.Add(field);
         }
     }
@@ -334,7 +367,8 @@ internal static class OpenApiParser
         }
 
         var firstSchema = mediaTypes.Values.FirstOrDefault(static m => m.Schema is not null)?.Schema;
-        if (firstSchema is not { } bodySchema) return null;
+        if (firstSchema is not { } declaredBody) return null;
+        var bodySchema = SchemaView.For(declaredBody);
 
         var refName = SchemaMapper.ResolveSchemaName(bodySchema);
         if (refName is not null)
@@ -393,18 +427,21 @@ internal static class OpenApiParser
     }
 
     private static void MapSuccessResponse(
-        OpenApiResponse successResponse, SchemaMapper schemaMapper,
+        IOpenApiResponse successResponse, SchemaMapper schemaMapper,
         ImmutableArray<MessageModel>.Builder messages, string methodName,
         ImmutableArray<FieldModel>.Builder responseFields)
     {
-        if (successResponse.Content.ContainsKey("application/octet-stream"))
+        if (successResponse.Content?.ContainsKey("application/octet-stream") == true)
         {
             responseFields.Add(new FieldModel("Body", "body", 1, FieldKind.Bytes, BytesTypeName, BytesTypeName, false));
             return;
         }
 
-        var schema = successResponse.Content.Values.FirstOrDefault(static m => m.Schema is not null)?.Schema;
-        if (schema is null) return;
+        var declaredSchema = successResponse.Content is { } responseContent
+            ? responseContent.Values.FirstOrDefault(static m => m.Schema is not null)?.Schema
+            : null;
+        if (declaredSchema is null) return;
+        var schema = SchemaView.For(declaredSchema);
 
         if (schema.Type == "array")
         {
@@ -438,14 +475,14 @@ internal static class OpenApiParser
     }
 
     private static void MapArrayResponse(
-        OpenApiSchema responseSchema, SchemaMapper schemaMapper,
+        SchemaView responseSchema, SchemaMapper schemaMapper,
         ImmutableArray<MessageModel>.Builder messages, string methodName,
         ImmutableArray<FieldModel>.Builder responseFields)
     {
         // Array response -> repeated field on the response wrapper.
         // Element type: $ref name when available; otherwise an inline nested message.
         var items = responseSchema.Items;
-        if (items?.Reference is { Id: { } elemRefId })
+        if (items?.Reference?.Id is { Length: > 0 } elemRefId)
         {
             var refElemName = SchemaMapper.SanitizePascal(elemRefId);
             var isEnum = SchemaMapper.IsEnum(items);
@@ -596,12 +633,12 @@ internal static class OpenApiParser
 
     private static string DeriveServiceName(OpenApiWorkItem item, OpenApiDocument document)
     {
-        if (!string.IsNullOrWhiteSpace(item.ServiceName)) return item.ServiceName;
+        if (item.ServiceName is { } configuredName && !string.IsNullOrWhiteSpace(configuredName)) return configuredName;
         var stem = item.HintName;
-        var title = document.Info.Title;
-        if (!string.IsNullOrWhiteSpace(title) && (stem == "Service" || string.IsNullOrEmpty(stem)))
+        if (document.Info.Title is { } declaredTitle && !string.IsNullOrWhiteSpace(declaredTitle)
+            && (stem == "Service" || string.IsNullOrEmpty(stem)))
         {
-            stem = SanitizePascal(title.Split(' ')[0]);
+            stem = SanitizePascal(declaredTitle.Split(' ')[0]);
         }
         var baseName = SanitizePascal(stem);
         if (baseName.Length == 0) baseName = "Service";
@@ -612,7 +649,7 @@ internal static class OpenApiParser
 
     private static string SanitizePascal(string? input)
     {
-        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
+        if (input is null || string.IsNullOrWhiteSpace(input)) return string.Empty;
         var chars = new char[input.Length];
         var n = 0;
         var upper = true;
@@ -636,23 +673,31 @@ internal static class OpenApiParser
     private static string? GetStreamingHint(OpenApiOperation op)
     {
         if (op.Extensions is null) return null;
-        if (op.Extensions.TryGetValue(StreamingHintExtension, out var ext) && ext is Microsoft.OpenApi.Any.OpenApiString str)
+
+        // An extension is whatever the document wrote, and 3.x models it as a JSON node: the hint is read from
+        // the node instead of being cast to a typed string.
+        if (op.Extensions.TryGetValue(StreamingHintExtension, out var ext)
+            && ext is JsonNodeExtension { Node: JsonValue value }
+            && value.TryGetValue<string>(out var hint))
         {
-            return str.Value;
+            return hint;
         }
+
         return null;
     }
 
-    private static string? ResolveBaseUrl(OpenApiDocument document)
+    private static string ResolveBaseUrl(OpenApiDocument document)
         => document.Servers?.FirstOrDefault()?.Url ?? string.Empty;
 
-    private static long EstimatePayloadSize(OpenApiRequestBody body)
+    private static long EstimatePayloadSize(IOpenApiRequestBody body)
     {
         long total = 0;
         if (body.Content is null) return 0;
         foreach (var media in body.Content.Values)
         {
-            if (media?.Schema?.Type == "object" && media.Schema.Properties is { } props)
+            // A schema the document describes costs what its members cost; anything else is estimated flat.
+            var schema = media?.Schema is { } declared ? SchemaView.For(declared) : null;
+            if (schema is { Type: "object", Properties: { } props })
             {
                 total += props.Count * 64L;
             }
@@ -664,7 +709,7 @@ internal static class OpenApiParser
         return total;
     }
 
-    private static OpenApiResponse? ResolveSuccessResponse(OpenApiOperation op)
+    private static IOpenApiResponse? ResolveSuccessResponse(OpenApiOperation op)
     {
         if (op.Responses is null || op.Responses.Count == 0) return null;
         foreach (var code in new[] { "200", "201", "204" })
@@ -677,7 +722,9 @@ internal static class OpenApiParser
     private static ProxyConfigModel? BuildProxyConfig(OpenApiWorkItem item, OpenApiDocument document)
     {
         if (!item.EnableProxyGeneration) return null;
-        var baseUrl = !string.IsNullOrWhiteSpace(item.ProxyBaseUrl) ? item.ProxyBaseUrl : ResolveBaseUrl(document);
+        var baseUrl = item.ProxyBaseUrl is { } configuredBaseUrl && !string.IsNullOrWhiteSpace(configuredBaseUrl)
+            ? configuredBaseUrl
+            : ResolveBaseUrl(document);
         return new ProxyConfigModel(
             Enabled: true,
             BaseUrl: baseUrl,
@@ -704,7 +751,7 @@ internal static class OpenApiParser
         return builder.ToImmutable();
     }
 
-    private static AuthSchemeModel MapAuthScheme(string name, OpenApiSecurityScheme scheme)
+    private static AuthSchemeModel MapAuthScheme(string name, IOpenApiSecurityScheme scheme)
     {
         if (scheme.Type == SecuritySchemeType.Http && string.Equals(scheme.Scheme, "bearer", StringComparison.OrdinalIgnoreCase))
         {

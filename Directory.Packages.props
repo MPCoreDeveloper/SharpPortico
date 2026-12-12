@@ -7,60 +7,82 @@
 
   <ItemGroup>
     <!-- Compiler / generator -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.9.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+    <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" />
 
     <!--
       OpenAPI parsing (netstandard2.0 compatible, YAML + JSON).
 
-      Both are held below the newest release on purpose, because they are not ordinary dependencies: the
-      parser is copied into the analyzer package and loaded by Roslyn inside the consumer's compiler
-      process, so what a package version means here is "what the compiler host can load".
+      Microsoft.OpenApi 3.11.1 reads 3.0 and 3.1 alike - the readers were folded into the package in 2.x, so
+      Microsoft.OpenApi.Readers ends at 1.6.31 and is no longer referenced. The 3.x object model is what the
+      mapping layer is written against: OpenApiSchema.Type is a JsonSchemaType flag set, a $ref is an
+      OpenApiSchemaReference whose Target is resolved by the reader, and enum/example values are JsonNode.
+      Its netstandard2.0 asset depends on System.Text.Json, so the analyzer package ships that closure beside
+      itself - Roslyn loads an analyzer's dependencies from the folder it found the analyzer in.
 
-        * Microsoft.OpenApi 1.6.31 is the last of the 1.6 line, and the whole mapping layer is written
-          against its object model. 2.x/3.x replace that model and read 3.1 themselves, which is work on
-          Mapping/ (and retires OpenApi31Downgrade.cs), not a version bump.
-        * SharpYaml 2.1.5 is the last of the 2.x line, and its netstandard2.0 asset has no dependencies,
-          which is why the analyzer package can ship SharpYaml.dll alone. 3.x's netstandard2.0 asset
-          depends on System.Text.Json, System.Buffers and System.Collections.Immutable - assemblies the
-          package does not ship - so a consumer whose compiler runs on .NET Framework (Visual Studio)
-          would fail to load it on the 3.1 path.
+      SharpYaml 3.18.0 is the newest release and it is what reads YAML: Mapping/YamlJson.cs builds the JSON tree
+      from its parser events, and OpenApi31Downgrade rewrites a 3.1 document on that tree before the reader sees
+      it, which is what keeps SP1002/SP1003 (and the tests that pin them) meaningful. Its netstandard2.0 asset
+      brings System.Text.Json 10 and System.Collections.Immutable, and the package ships both beside it for the
+      same reason it ships SharpYaml itself.
+
+      Microsoft.OpenApi.YamlReader is gone, and not because YAML support was dropped: it is built against
+      SharpYaml 2.x's serializer surface (YamlStream, YamlMappingNode, YamlScalarNode), which SharpYaml 3.x
+      replaced, so no build that carries SharpYaml 3.x can load it. Its conversion was Yaml -> JsonNode parsing
+      followed by the JSON reader, and that conversion is the one YamlJson.cs reproduces - same scalar rules,
+      same anchors, same duplicate-key refusal - so the reader downstream is handed exactly what it was handed
+      before. A pin with no consumer is a version that drifts unnoticed, which is why there is no version here
+      for it any more.
     -->
-    <PackageVersion Include="Microsoft.OpenApi" Version="1.6.31" />
-    <PackageVersion Include="Microsoft.OpenApi.Readers" Version="1.6.31" />
-    <PackageVersion Include="SharpYaml" Version="2.1.5" />
+    <PackageVersion Include="Microsoft.OpenApi" Version="3.11.1" />
+    <PackageVersion Include="SharpYaml" Version="3.18.0" />
 
     <!-- Runtime contracts emitted by generated code -->
-    <PackageVersion Include="Google.Protobuf" Version="3.36.2" />
-    <PackageVersion Include="Grpc.Core.Api" Version="2.84.0" />
+    <!--
+      Google.Protobuf 4.0.0-rc2 is a prerelease major (it is where the legacy reflection-based APIs go); it is
+      deliberately not taken, and this pin is the line to revisit when 4.x ships stable.
+    -->
+    <PackageVersion Include="Google.Protobuf" Version="3.37.0" />
+    <PackageVersion Include="Grpc.Core.Api" Version="2.85.0" />
     <!-- Grpc.Core is the legacy native transport; 2.46.6 is the last release it ever had. -->
     <PackageVersion Include="Grpc.Core" Version="2.46.6" />
-    <PackageVersion Include="Grpc.Net.Client" Version="2.84.0" />
-    <PackageVersion Include="Grpc.AspNetCore" Version="2.84.0" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Http" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Logging" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.12" />
-    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="10.0.12" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.12" />
+    <PackageVersion Include="Grpc.Net.Client" Version="2.85.0" />
+    <!--
+      The shared-extension packages travel with the runtime: 11.0.1 is the .NET 11 line, and each of them still
+      carries a netstandard2.0 asset - which is what keeps the generator's DependencyInjection.Abstractions
+      reference loadable by Roslyn inside a consumer's compiler. An entry with no direct PackageReference is not
+      dead config either: CentralPackageTransitivePinningEnabled above still holds anything that arrives
+      transitively at 11.0.1, which is why System.Text.Json and the Logging set stay declared.
+    -->
+    <PackageVersion Include="Microsoft.Extensions.Caching.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Caching.Memory" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Http" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Logging.Console" Version="11.0.1" />
+    <PackageVersion Include="System.Text.Json" Version="11.0.1" />
 
     <!-- CLI tooling (stable System.CommandLine) -->
-    <PackageVersion Include="System.CommandLine" Version="2.0.12" />
+    <PackageVersion Include="System.CommandLine" Version="3.0.1" />
 
     <!--
       Code quality: the analyzer SonarCloud runs, so a finding shows up in a local build instead of after a push.
       It is a development dependency only (PrivateAssets=all in Directory.Build.props); it never reaches a package.
     -->
-    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.35.0.4138" />
+    <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.38.0.16364" />
 
-    <!-- Testing -->
-    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.10.1" />
-    <PackageVersion Include="xunit" Version="2.9.3" />
-    <PackageVersion Include="xunit.runner.visualstudio" Version="4.0.0" />
-    <PackageVersion Include="coverlet.collector" Version="10.1.0" />
+    <!--
+      Testing: xUnit.net v3. It is a stand-alone test application driven by Microsoft.Testing.Platform, which is
+      what `dotnet test` is pointed at in global.json - so Microsoft.NET.Test.Sdk (the VSTest host),
+      xunit.runner.visualstudio (the VSTest adapter) and coverlet.collector (a VSTest data collector) are no
+      longer declared: nothing in this repository uses them, and a pin with no consumer is a version that can
+      drift unnoticed. xunit 2.9.3 is the last release of the v2 line, which NuGet now marks as legacy.
+    -->
+    <PackageVersion Include="xunit.v3" Version="4.0.4" />
+    <!-- Coverage, on Microsoft.Testing.Platform: coverlet's VSTest collector cannot be driven from MTP mode. -->
+    <PackageVersion Include="coverlet.MTP" Version="10.1.1" />
   </ItemGroup>
 </Project>

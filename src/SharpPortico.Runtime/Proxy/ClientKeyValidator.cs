@@ -50,26 +50,29 @@ public sealed class UlidClientKeyValidator : IClientKeyValidator
         return null;
     }
 
+    /// <summary>The alphabet a ULID is written in: base32 without I, L, O and U.</summary>
+    private const string CrockfordAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
     internal static bool IsUlidShape(string value)
     {
         // ULID = 26 characters from Crockford's base32 alphabet + a 48-bit millisecond
         // timestamp prefix. Structural check only; the allowed-list enforces authority.
         if (value.Length != 26) return false;
-        foreach (var c in value)
+
+        // A span, so the loop is the compiler's index-based pattern over characters rather than a LINQ query over
+        // IEnumerable<char> - which would allocate the string's enumerator on a path that runs once per call.
+        foreach (var c in value.AsSpan())
         {
-            var ok = c is >= '0' and <= '9'
-                  or >= 'A' and <= 'Z'
-                  or >= 'a' and <= 'z';
-            if (!ok) return false;
-            // Exclude I, L, O, U (Crockford base32 excludes them).
-            if (c is 'I' or 'L' or 'O' or 'U' or 'i' or 'l' or 'o' or 'u') return false;
+            if (DecodeBase32(c) < 0) return false;
         }
         return true;
     }
 
     private static bool TryReadTimestamp(ReadOnlySpan<char> prefix, out DateTime timestamp)
     {
-        // Decode the first 10 base32 chars into 7 bytes (48-bit timestamp + first byte).
+        // Decode the first 10 base32 chars into the 48-bit millisecond timestamp a ULID starts with.
+        // Two of the 50 bits are padding: 10 chars carry 48 bits of time, so the decoded value *is* the
+        // millisecond count - shifting it would divide the instant by 256 and land in 1970.
         timestamp = default;
         ulong value = 0;
         foreach (var c in prefix)
@@ -78,21 +81,22 @@ public sealed class UlidClientKeyValidator : IClientKeyValidator
             if (digit < 0) return false;
             value = (value << 5) | (uint)digit;
         }
-        var millis = (long)(value >> 8);
+        var millis = (long)value;
         if (millis < 0) return false;
         timestamp = DateTime.UnixEpoch.AddMilliseconds(millis);
         return true;
     }
 
-    private static int DecodeBase32(char c) => c switch
+    private static int DecodeBase32(char c)
     {
-        >= '0' and <= '9' => c - '0',
-        >= 'A' and <= 'Z' => c switch
-        {
-            'I' or 'L' or 'O' or 'U' => -1,
-            _ => c - 'A' + 10
-        },
-        >= 'a' and <= 'z' => DecodeBase32(char.ToUpperInvariant(c)),
-        _ => -1
-    };
+        if (c is >= 'a' and <= 'z') c = (char)(c - ('a' - 'A'));
+
+        // The alphabet is Crockford's, which omits I, L, O and U - so a letter's value is its position in
+        // that alphabet, not its distance from 'A'. Subtracting 'A' compresses the gaps and shifts every
+        // letter after I by one, which decoded a 2016 timestamp as September of the same year.
+        // IndexOf(char) is the ordinal overload: a scan with no comparer to call per character. The alphabet
+        // stays in one place so the shape check and the timestamp reader cannot disagree about it - they used
+        // to normalize and look up separately, and only one of the two got the Crockford gaps right.
+        return CrockfordAlphabet.IndexOf(c);
+    }
 }

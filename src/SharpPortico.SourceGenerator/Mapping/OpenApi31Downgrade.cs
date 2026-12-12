@@ -1,35 +1,37 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
-using System.Linq;
-using System.Text.RegularExpressions;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using SharpPortico.Generator.Model;
-using SharpYaml.Serialization;
 
 namespace SharpPortico.Generator.Mapping;
 
 /// <summary>
-/// Rewrites the OpenAPI 3.1 constructs the bundled parser (Microsoft.OpenApi 1.6.x) cannot read into the
-/// 3.0 form it can, so a 3.1 document maps instead of being refused or silently half-read.
+/// Rewrites the OpenAPI 3.1 constructs the 3.0 mapping layer cannot carry into the 3.0 form it can, so a 3.1
+/// document maps instead of being silently half-read.
 /// </summary>
 /// <remarks>
 /// <para>
-/// The parser has no 3.1 support at all - it rejects the version outright - so a 3.1 document is rewritten
-/// before it is parsed. The rewrite runs on a document tree rather than on the text: a text rewrite of
-/// <c>type</c> would have to recognise a YAML flow sequence, a block sequence and a JSON array as the same
-/// thing, and it could not tell a schema's <c>type</c> from a property called <c>type</c>.
+/// The rewrite runs on a document tree rather than on the text: a text rewrite of <c>type</c> would have to
+/// recognise a YAML flow sequence, a block sequence and a JSON array as the same thing, and it could not tell a
+/// schema's <c>type</c> from a property called <c>type</c>. The tree is the one <see cref="YamlJson"/> builds,
+/// which is also the tree the reader parses, so the rewrite and the read cannot disagree about what the document
+/// says.
 /// </para>
 /// <para>
-/// Every construct rewritten here has a mapping, not a fallback: a type array becomes the one type it names
-/// (or <c>google.protobuf.Value</c> when it names several), a <c>const</c> becomes the single-member
-/// enumeration it already is, a reference into <c>$defs</c> is hoisted to where the parser can resolve it,
-/// and a webhook becomes an RPC like every other operation. What a construct loses by being mapped - a
-/// tuple's fixed length, a webhook's direction - is reported rather than passed over.
+/// Every construct rewritten here has a mapping, not a fallback: a type array becomes the one type it names (or
+/// <c>google.protobuf.Value</c> when it names several), a <c>const</c> becomes the single-member enumeration it
+/// already is, a reference into <c>$defs</c> is hoisted to where the mapper can resolve it, and a webhook
+/// becomes an RPC like every other operation. What a construct loses by being mapped - a tuple's fixed length, a
+/// webhook's direction - is reported rather than passed over.
 /// </para>
 /// <para>
-/// A 3.0 document is returned untouched, byte for byte, so nothing here can change what an existing
-/// consumer generates. When the tree rewrite cannot read a document it falls back to the version rewrite
-/// this generator shipped before, which promises less than the tree rewrite but never less than before.
+/// A 3.0 document is left untouched: the same tree is handed on, so nothing here can change what an existing
+/// consumer generates. There is no fallback path any more, because the reason for one is gone - the rewrite used
+/// to run before a reader that refused 3.1 outright, and a document whose tree could not be read had to be given
+/// the version rewrite anyway or it would not parse at all. Since the tree is built by this repository, a
+/// document that cannot be read is a document that cannot be read at all, and the diagnostic says so.
 /// </para>
 /// </remarks>
 internal static class OpenApi31Downgrade
@@ -46,7 +48,7 @@ internal static class OpenApi31Downgrade
     /// </remarks>
     internal const string JsonValueKeyword = "x-sharpportico-json-value";
 
-    /// <summary>The version a 3.1 document is declared as, so the 1.6.x reader accepts it.</summary>
+    /// <summary>The version a 3.1 document is declared as, so the mapping reads a 3.0 document's vocabulary.</summary>
     private const string DowngradedVersion = "3.0.3";
 
     /// <summary>The 3.1 keyword holding a schema's single allowed value.</summary>
@@ -64,30 +66,6 @@ internal static class OpenApi31Downgrade
     /// <summary>The separator a JSON pointer puts between a route and the key below it.</summary>
     /// <remarks>A character rather than a string, so a route is not mistaken for a filesystem path.</remarks>
     private const char RouteSeparator = '/';
-
-    /// <summary>
-    /// How long a declared-version match may take.
-    /// </summary>
-    /// <remarks>
-    /// Both patterns are anchored per line and linear, so a real document never comes close to this. The budget
-    /// is here because a regular expression without one is a denial-of-service surface, however unlikely the
-    /// input, and this one runs inside a stranger's build. A document that exceeds it is treated as one the
-    /// rewrite cannot read, which leaves the reader's own refusal as the answer instead of an exception out of
-    /// a source generator.
-    /// </remarks>
-    private static readonly TimeSpan DeclaredVersionTimeout = TimeSpan.FromSeconds(2);
-
-    /// <summary>A 3.1 document's declared version, in YAML (block) or JSON (flow) notation.</summary>
-    private static readonly Regex Declared31Yaml = new(
-        @"(?m)^(?<head>\s*openapi\s*:\s*[""']?)3\.1(?:\.\d+)?(?<tail>[""']?\s*)$",
-        RegexOptions.Compiled,
-        DeclaredVersionTimeout);
-
-    /// <summary>The same declaration written as JSON, where the key and the version are quoted.</summary>
-    private static readonly Regex Declared31Json = new(
-        @"(?m)(?<head>""openapi""\s*:\s*"")3\.1(?:\.\d+)?(?<tail>"")",
-        RegexOptions.Compiled,
-        DeclaredVersionTimeout);
 
     /// <summary>
     /// Keys whose values are data rather than a schema, so a schema rewrite never reaches them: an
@@ -117,115 +95,58 @@ internal static class OpenApi31Downgrade
     };
 
     /// <summary>
-    /// Prepares a document for the 3.0-only reader. Returns the content unchanged for a 3.0 document.
+    /// Prepares a document for the 3.0 mapping layer and reports what was rewritten.
     /// </summary>
     /// <param name="content">The specification's text.</param>
     /// <param name="item">The work item, for the file name the diagnostics name.</param>
     /// <param name="diags">The diagnostics collected so far, which this appends to.</param>
-    /// <returns>The text to parse.</returns>
+    /// <returns>The document as JSON, which is the syntax the reader parses.</returns>
     public static string Prepare(
         string content, OpenApiWorkItem item, ImmutableArray<GeneratorDiagnostic>.Builder diags)
     {
-        if (!DeclaresOpenApi31(content))
+        var root = YamlJson.Parse(content);
+
+        if (root is JsonObject document && DeclaresOpenApi31(document))
         {
-            return content;
-        }
+            var notes = new List<(string What, string Why)>();
+            var rewrites = Rewrite(document, notes);
 
-        var notes = new List<(string What, string Why)>();
+            diags.Add(new GeneratorDiagnostic(
+                Diagnostics.Diagnostics.OpenApi31ParsedAs30,
+                new object[] { item.FilePath, rewrites }));
 
-        try
-        {
-            var stream = new YamlStream();
-            using (var text = new StringReader(content))
+            foreach (var (what, why) in notes)
             {
-                stream.Load(text);
-            }
-
-            if (stream.Documents.Count > 0 && stream.Documents[0].RootNode is YamlMappingNode root)
-            {
-                var rewrites = Rewrite(root, notes);
-
-                var output = new StringWriter();
-                stream.Save(output, true, 2);
-
                 diags.Add(new GeneratorDiagnostic(
-                    Diagnostics.Diagnostics.OpenApi31ParsedAs30,
-                    new object[] { item.FilePath, rewrites }));
-
-                foreach (var (what, why) in notes)
-                {
-                    diags.Add(new GeneratorDiagnostic(
-                        Diagnostics.Diagnostics.OpenApi31FidelityLoss,
-                        new object[] { what, item.FilePath, why }));
-                }
-
-                return output.ToString();
+                    Diagnostics.Diagnostics.OpenApi31FidelityLoss,
+                    new object[] { what, item.FilePath, why }));
             }
         }
-        catch (Exception)
-        {
-            // A document the tree rewrite cannot read is still a 3.1 document and the reader still refuses
-            // it, so the fallback below rewrites the version alone rather than letting it through unparsed.
-        }
 
-        return RewriteDeclaredVersion(content, item, diags);
+        // JSON rather than the YAML the document was written in: YAML is a superset of JSON, so the reader sees
+        // the same data either way, and the tree has already resolved what YAML alone would have to be told -
+        // anchors, aliases, duplicate keys.
+        return root.ToJsonString();
     }
 
-    /// <summary>True when the document declares OpenAPI 3.1, in either notation.</summary>
-    /// <param name="content">The specification's text.</param>
+    /// <summary>True when the document declares OpenAPI 3.1.</summary>
+    /// <remarks>
+    /// The declared version is read from the tree rather than matched in the text, so a <c>3.1</c> that appears
+    /// inside an example or a description cannot make a 3.0 document take this path. The check after the
+    /// digits is what keeps <c>3.10.0</c> - a version this rewrite has never seen - from being read as
+    /// <c>3.1</c>.
+    /// </remarks>
+    /// <param name="document">The document's root mapping.</param>
     /// <returns>Whether it is a 3.1 document.</returns>
-    private static bool DeclaresOpenApi31(string content)
-        => MatchDeclaredVersion(content) is not null;
-
-    /// <summary>Finds the declared version, in either notation.</summary>
-    /// <param name="content">The specification's text.</param>
-    /// <returns>The match, or <c>null</c> when the document declares no version this rewrite recognises.</returns>
-    private static Match? MatchDeclaredVersion(string content)
-        => Match(Declared31Yaml, content) ?? Match(Declared31Json, content);
-
-    /// <summary>Matches a pattern, or answers <c>null</c> when it does not match or exceeds its budget.</summary>
-    /// <param name="pattern">The pattern, which carries its own timeout.</param>
-    /// <param name="content">The text to match.</param>
-    /// <returns>The successful match, or <c>null</c>.</returns>
-    private static Match? Match(Regex pattern, string content)
+    private static bool DeclaresOpenApi31(JsonObject document)
     {
-        try
+        if (Text(document["openapi"]) is not { } declared
+            || !declared.StartsWith("3.1", StringComparison.Ordinal))
         {
-            var match = pattern.Match(content);
-            return match.Success ? match : null;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// The version rewrite on its own: everything this generator promised a 3.1 document before the tree
-    /// rewrite existed, kept as the fallback for a document the tree cannot hold.
-    /// </summary>
-    /// <param name="content">The specification's text.</param>
-    /// <param name="item">The work item, for the file name the diagnostic names.</param>
-    /// <param name="diags">The diagnostics collected so far, which this appends to.</param>
-    /// <returns>The text to parse, with the declared version rewritten.</returns>
-    private static string RewriteDeclaredVersion(
-        string content, OpenApiWorkItem item, ImmutableArray<GeneratorDiagnostic>.Builder diags)
-    {
-        var match = MatchDeclaredVersion(content);
-        if (match is null)
-        {
-            return content;
+            return false;
         }
 
-        diags.Add(new GeneratorDiagnostic(
-            Diagnostics.Diagnostics.OpenApi31ParsedAs30,
-            new object[] { item.FilePath, "the declared version" }));
-
-        return content.Substring(0, match.Index)
-            + match.Groups["head"].Value
-            + DowngradedVersion
-            + match.Groups["tail"].Value
-            + content.Substring(match.Index + match.Length);
+        return declared.Length == 3 || declared[3] == '.';
     }
 
     /// <summary>
@@ -239,18 +160,18 @@ internal static class OpenApi31Downgrade
     /// <param name="root">The document's root mapping.</param>
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <returns>The kinds of construct rewritten, for the SP1002 message.</returns>
-    private static string Rewrite(YamlMappingNode root, List<(string What, string Why)> notes)
+    private static string Rewrite(JsonObject root, List<(string What, string Why)> notes)
     {
         var kinds = new List<string> { "the declared version" };
 
-        Set(root, "openapi", new YamlScalarNode(DowngradedVersion));
+        Set(root, "openapi", JsonValue.Create(DowngradedVersion));
 
-        if (Find(root, "jsonSchemaDialect") is YamlScalarNode dialect)
+        if (Find(root, "jsonSchemaDialect") is { } dialect)
         {
             Remove(root, "jsonSchemaDialect");
             notes.Add((
                 "jsonSchemaDialect",
-                $"the document declares the dialect '{dialect.Value}' and the mapping reads 3.0 keywords, so the dialect's own semantics are not honoured"));
+                $"the document declares the dialect '{Text(dialect)}' and the mapping reads 3.0 keywords, so the dialect's own semantics are not honoured"));
         }
 
         if (HoistDefinitions(root, notes))
@@ -295,15 +216,15 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void Visit(
-        YamlNode node, string path, bool canBeSchema, List<(string What, string Why)> notes, List<string> kinds)
+        JsonNode? node, string path, bool canBeSchema, List<(string What, string Why)> notes, List<string> kinds)
     {
-        if (node is YamlMappingNode mapping)
+        if (node is JsonObject mapping)
         {
             VisitMapping(mapping, path, canBeSchema, notes, kinds);
             return;
         }
 
-        if (node is YamlSequenceNode sequence)
+        if (node is JsonArray sequence)
         {
             VisitSequence(sequence, path, canBeSchema, notes, kinds);
         }
@@ -316,7 +237,7 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void VisitMapping(
-        YamlMappingNode mapping, string path, bool canBeSchema,
+        JsonObject mapping, string path, bool canBeSchema,
         List<(string What, string Why)> notes, List<string> kinds)
     {
         if (canBeSchema)
@@ -324,10 +245,11 @@ internal static class OpenApi31Downgrade
             NormalizeSchema(mapping, path, notes, kinds);
         }
 
-        foreach (var child in mapping.ToArray())
+        // A copy, because the normalizers above and below replace keys on the mapping this walks.
+        foreach (var child in new List<KeyValuePair<string, JsonNode?>>(mapping))
         {
-            var name = Scalar(child.Key);
-            if (name is null || IsExtension(name) || DataKeywords.Contains(name))
+            var name = child.Key;
+            if (IsExtension(name) || DataKeywords.Contains(name))
             {
                 continue;
             }
@@ -354,16 +276,16 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void VisitNamedSchemas(
-        YamlNode node, string path, List<(string What, string Why)> notes, List<string> kinds)
+        JsonNode? node, string path, List<(string What, string Why)> notes, List<string> kinds)
     {
-        if (node is not YamlMappingNode named)
+        if (node is not JsonObject named)
         {
             return;
         }
 
-        foreach (var entry in named.ToArray())
+        foreach (var entry in new List<KeyValuePair<string, JsonNode?>>(named))
         {
-            Visit(entry.Value, Route(path, Scalar(entry.Key) ?? "?"), canBeSchema: true, notes, kinds);
+            Visit(entry.Value, Route(path, entry.Key), canBeSchema: true, notes, kinds);
         }
     }
 
@@ -374,12 +296,14 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void VisitSequence(
-        YamlSequenceNode sequence, string path, bool canBeSchema,
+        JsonArray sequence, string path, bool canBeSchema,
         List<(string What, string Why)> notes, List<string> kinds)
     {
-        for (var index = 0; index < sequence.Children.Count; index++)
+        // A copy: a tuple's rewrite replaces the array it is walking into an element schema.
+        var items = new List<JsonNode?>(sequence);
+        for (var index = 0; index < items.Count; index++)
         {
-            Visit(sequence.Children[index], Route(path, index), canBeSchema, notes, kinds);
+            Visit(items[index], Route(path, index), canBeSchema, notes, kinds);
         }
     }
 
@@ -404,7 +328,7 @@ internal static class OpenApi31Downgrade
 
     /// <summary>Whether a JSON pointer runs through a container this rewrite hoists.</summary>
     /// <remarks>
-    /// A definition kept under <c>$defs</c> (3.1) or <c>definitions</c> (2.0) sits where the reader does not
+    /// A definition kept under <c>$defs</c> (3.1) or <c>definitions</c> (2.0) sits where the mapper does not
     /// look, so a pointer into it resolves to nothing. The segment is matched together with its slashes because
     /// the bare names also occur as ordinary schema names - <c>#/components/schemas/defs</c> names a schema.
     /// </remarks>
@@ -421,9 +345,9 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void NormalizeSchema(
-        YamlMappingNode schema, string path, List<(string What, string Why)> notes, List<string> kinds)
+        JsonObject schema, string path, List<(string What, string Why)> notes, List<string> kinds)
     {
-        if (Find(schema, "type") is YamlSequenceNode types)
+        if (Find(schema, "type") is JsonArray types)
         {
             NormalizeTypeArray(schema, types, path, notes, kinds);
         }
@@ -452,15 +376,23 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void NormalizeTypeArray(
-        YamlMappingNode schema, YamlSequenceNode types, string path,
+        JsonObject schema, JsonArray types, string path,
         List<(string What, string Why)> notes, List<string> kinds)
     {
         var declared = new List<string>();
         var allowsNull = false;
 
-        foreach (var item in types.Children)
+        foreach (var item in types)
         {
-            if (Scalar(item) is not { } name)
+            // YAML's own null - a bare `null`, a `~`, or nothing at all - is JSON null once the tree is built,
+            // and it still names the null type: it is a member of the array, not a missing entry.
+            if (item is null)
+            {
+                allowsNull = true;
+                continue;
+            }
+
+            if (Text(item) is not { } name)
             {
                 continue;
             }
@@ -478,20 +410,21 @@ internal static class OpenApi31Downgrade
 
         if (declared.Count == 1)
         {
-            Set(schema, "type", new YamlScalarNode(declared[0]));
+            Set(schema, "type", JsonValue.Create(declared[0]));
 
             // 3.1 writes "this may be null" as a member of the type array; 3.0 writes it as a flag. The mapper
             // reads the flag and gives the field proto3 presence, so the null survives as an absent field
             // instead of as a 0 or an empty string that a consumer cannot tell from one nobody sent.
             if (allowsNull)
             {
-                Set(schema, "nullable", new YamlScalarNode("true"));
+                Set(schema, "nullable", JsonValue.Create(true));
             }
+
             return;
         }
 
         Remove(schema, "type");
-        Set(schema, JsonValueKeyword, new YamlScalarNode("true"));
+        Set(schema, JsonValueKeyword, JsonValue.Create(true));
 
         notes.Add((
             $"the type array at {path}",
@@ -522,15 +455,16 @@ internal static class OpenApi31Downgrade
     /// </remarks>
     /// <param name="schema">The schema.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
-    private static void NormalizeConst(YamlMappingNode schema, List<string> kinds)
+    private static void NormalizeConst(JsonObject schema, List<string> kinds)
     {
-        if (Find(schema, ConstKeyword) is not { } value)
+        if (!Take(schema, ConstKeyword, out var value))
         {
             return;
         }
 
-        Remove(schema, ConstKeyword);
-        Set(schema, "enum", new YamlSequenceNode(value));
+        // The value moves into the enumeration as the node it already is, so a numeric or boolean const keeps
+        // its JSON type instead of becoming the text of one.
+        Set(schema, "enum", new JsonArray(value));
         Add(kinds, ConstKeyword);
     }
 
@@ -550,14 +484,14 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void NormalizeTuple(
-        YamlMappingNode schema, string path, List<(string What, string Why)> notes, List<string> kinds)
+        JsonObject schema, string path, List<(string What, string Why)> notes, List<string> kinds)
     {
-        if (Find(schema, PrefixItemsKeyword) is YamlSequenceNode prefix)
+        if (Find(schema, PrefixItemsKeyword) is JsonArray prefix)
         {
             Remove(schema, PrefixItemsKeyword);
             Add(kinds, PrefixItemsKeyword);
 
-            if (Find(schema, ItemsKeyword) is null && prefix.Children.Count > 0)
+            if (Find(schema, ItemsKeyword) is null && prefix.Count > 0)
             {
                 Set(schema, ItemsKeyword, SharedElementType(prefix) ?? JsonValueSchema());
             }
@@ -569,9 +503,9 @@ internal static class OpenApi31Downgrade
 
         // 3.1 makes "type" optional on an array schema - the element schema is what makes it one - while the
         // mapper keys on the type, so an array that omits it is written as the array it is.
-        if (Find(schema, "type") is null && Find(schema, ItemsKeyword) is YamlMappingNode)
+        if (Find(schema, "type") is null && Find(schema, ItemsKeyword) is JsonObject)
         {
-            Set(schema, "type", new YamlScalarNode("array"));
+            Set(schema, "type", JsonValue.Create("array"));
             Add(kinds, "an array without a type");
         }
     }
@@ -581,15 +515,15 @@ internal static class OpenApi31Downgrade
     /// </summary>
     /// <param name="prefix">The tuple's positions.</param>
     /// <returns>The element schema, or <c>null</c>.</returns>
-    private static YamlMappingNode? SharedElementType(YamlSequenceNode prefix)
+    private static JsonObject? SharedElementType(JsonArray prefix)
     {
         string? sharedType = null;
         string? sharedFormat = null;
 
-        foreach (var item in prefix.Children)
+        foreach (var item in prefix)
         {
-            if (item is not YamlMappingNode element
-                || Find(element, "type") is not YamlScalarNode type
+            if (item is not JsonObject element
+                || Text(Find(element, "type")) is not { } type
                 || Find(element, "$ref") is not null
                 || Find(element, "properties") is not null
                 || Find(element, ItemsKeyword) is not null)
@@ -597,16 +531,16 @@ internal static class OpenApi31Downgrade
                 return null;
             }
 
-            var format = Scalar(Find(element, "format"));
+            var format = Text(Find(element, "format"));
 
             if (sharedType is null)
             {
-                sharedType = type.Value;
+                sharedType = type;
                 sharedFormat = format;
                 continue;
             }
 
-            if (!string.Equals(sharedType, type.Value, StringComparison.Ordinal)
+            if (!string.Equals(sharedType, type, StringComparison.Ordinal)
                 || !string.Equals(sharedFormat, format, StringComparison.Ordinal))
             {
                 return null;
@@ -618,12 +552,11 @@ internal static class OpenApi31Downgrade
             return null;
         }
 
-        var shared = new YamlMappingNode();
-        shared.Add(new YamlScalarNode("type"), new YamlScalarNode(sharedType));
+        var shared = new JsonObject { ["type"] = JsonValue.Create(sharedType) };
 
         if (sharedFormat is not null)
         {
-            shared.Add(new YamlScalarNode("format"), new YamlScalarNode(sharedFormat));
+            shared["format"] = JsonValue.Create(sharedFormat);
         }
 
         return shared;
@@ -631,12 +564,7 @@ internal static class OpenApi31Downgrade
 
     /// <summary>A schema that says "any JSON value at all", which the mapper reads as <c>Value</c>.</summary>
     /// <returns>The schema.</returns>
-    private static YamlMappingNode JsonValueSchema()
-    {
-        var schema = new YamlMappingNode();
-        schema.Add(new YamlScalarNode(JsonValueKeyword), new YamlScalarNode("true"));
-        return schema;
-    }
+    private static JsonObject JsonValueSchema() => new() { [JsonValueKeyword] = JsonValue.Create(true) };
 
     /// <summary>
     /// Rewrites a 3.1 <c>contentEncoding</c> to the format that carries the same bytes.
@@ -651,9 +579,9 @@ internal static class OpenApi31Downgrade
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
     private static void NormalizeContentEncoding(
-        YamlMappingNode schema, string path, List<(string What, string Why)> notes, List<string> kinds)
+        JsonObject schema, string path, List<(string What, string Why)> notes, List<string> kinds)
     {
-        if (Scalar(Find(schema, "contentEncoding")) is not { } encoding)
+        if (Text(Find(schema, "contentEncoding")) is not { } encoding)
         {
             return;
         }
@@ -664,8 +592,8 @@ internal static class OpenApi31Downgrade
 
         if (string.Equals(encoding, "base64", StringComparison.OrdinalIgnoreCase))
         {
-            Set(schema, "type", new YamlScalarNode("string"));
-            Set(schema, "format", new YamlScalarNode("byte"));
+            Set(schema, "type", JsonValue.Create("string"));
+            Set(schema, "format", JsonValue.Create("byte"));
             return;
         }
 
@@ -685,29 +613,33 @@ internal static class OpenApi31Downgrade
     /// </remarks>
     /// <param name="schema">The schema.</param>
     /// <param name="kinds">The kinds of construct rewritten.</param>
-    private static void NormalizeExclusiveBounds(YamlMappingNode schema, List<string> kinds)
+    private static void NormalizeExclusiveBounds(JsonObject schema, List<string> kinds)
     {
         foreach (var (exclusive, bound) in new[] { ("exclusiveMinimum", "minimum"), ("exclusiveMaximum", "maximum") })
         {
-            if (Scalar(Find(schema, exclusive)) is not { } value || value is "true" or "false")
+            if (Text(Find(schema, exclusive)) is not { } value || value is "true" or "false")
             {
                 continue;
             }
 
-            Remove(schema, exclusive);
+            Take(schema, exclusive, out var declared);
 
             if (Find(schema, bound) is null)
             {
-                Set(schema, bound, new YamlScalarNode(value));
+                // The bound is a number in both documents; it is written as one rather than as the text of one,
+                // because a string where the reader expects a number makes it refuse the document.
+                Set(schema, bound, decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                    ? JsonValue.Create(number)
+                    : declared);
             }
 
-            Set(schema, exclusive, new YamlScalarNode("true"));
+            Set(schema, exclusive, JsonValue.Create(true));
             Add(kinds, "a numeric exclusive bound");
         }
     }
 
     /// <summary>
-    /// Points every reference into a <c>$defs</c> at a definition the parser can resolve.
+    /// Points every reference into a <c>$defs</c> at a definition the mapper can resolve.
     /// </summary>
     /// <remarks>
     /// A <c>$defs</c> entry is a definition kept somewhere other than where a 3.0 document keeps one, so a
@@ -720,7 +652,7 @@ internal static class OpenApi31Downgrade
     /// <param name="root">The document's root mapping.</param>
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <returns>Whether any reference was repointed.</returns>
-    private static bool HoistDefinitions(YamlMappingNode root, List<(string What, string Why)> notes)
+    private static bool HoistDefinitions(JsonObject root, List<(string What, string Why)> notes)
     {
         var references = CollectDefinitionReferences(root);
 
@@ -731,9 +663,9 @@ internal static class OpenApi31Downgrade
 
         var hoisted = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var reference in references)
+        foreach (var holder in references)
         {
-            if (reference.Value is not { } pointer)
+            if (Text(holder["$ref"]) is not { } pointer)
             {
                 continue;
             }
@@ -742,7 +674,7 @@ internal static class OpenApi31Downgrade
 
             if (!hoisted.Contains(name))
             {
-                if (Resolve(root, pointer) is not { } definition)
+                if (!TryTake(root, pointer, out var definition))
                 {
                     notes.Add((
                         $"the reference '{pointer}'",
@@ -759,65 +691,69 @@ internal static class OpenApi31Downgrade
                 }
                 else
                 {
-                    schemas.Add(new YamlScalarNode(name), definition);
+                    schemas.Add(name, definition);
                 }
 
                 hoisted.Add(name);
             }
 
-            reference.Value = "#/components/schemas/" + name;
+            holder["$ref"] = JsonValue.Create("#/components/schemas/" + name);
         }
 
         RemoveDefinitions(root);
         return hoisted.Count > 0;
     }
 
-    /// <summary>Collects the reference nodes that point into a <c>$defs</c>.</summary>
+    /// <summary>Collects the mappings whose <c>$ref</c> points into a <c>$defs</c>.</summary>
     /// <param name="node">The node to search.</param>
-    /// <returns>The reference scalars, in the order the walk meets them.</returns>
-    private static List<YamlScalarNode> CollectDefinitionReferences(YamlNode node)
+    /// <returns>The mappings holding such a reference, in the order the walk meets them.</returns>
+    private static List<JsonObject> CollectDefinitionReferences(JsonNode? node)
     {
-        var references = new List<YamlScalarNode>();
+        var references = new List<JsonObject>();
         CollectDefinitionReferences(node, references);
         return references;
     }
 
-    /// <summary>The recursive half: appends the reference scalars a node holds.</summary>
+    /// <summary>The recursive half: appends the mappings a node holds a definition reference in.</summary>
     /// <param name="node">The node to search.</param>
-    /// <param name="references">Collects the reference scalars.</param>
-    private static void CollectDefinitionReferences(YamlNode node, List<YamlScalarNode> references)
+    /// <param name="references">Collects the mappings.</param>
+    private static void CollectDefinitionReferences(JsonNode? node, List<JsonObject> references)
     {
-        if (node is YamlMappingNode mapping)
+        if (node is JsonObject mapping)
         {
             CollectFromMapping(mapping, references);
             return;
         }
 
-        if (node is YamlSequenceNode sequence)
+        if (node is JsonArray sequence)
         {
-            foreach (var item in sequence.Children.ToArray())
+            foreach (var item in new List<JsonNode?>(sequence))
             {
                 CollectDefinitionReferences(item, references);
             }
         }
     }
 
-    /// <summary>Appends the reference scalars under a mapping's keys, skipping the keys that hold data.</summary>
+    /// <summary>Appends the references under a mapping's keys, skipping the keys that hold data.</summary>
     /// <param name="mapping">The mapping to search.</param>
-    /// <param name="references">Collects the reference scalars.</param>
-    private static void CollectFromMapping(YamlMappingNode mapping, List<YamlScalarNode> references)
+    /// <param name="references">Collects the mappings holding the references.</param>
+    private static void CollectFromMapping(JsonObject mapping, List<JsonObject> references)
     {
-        foreach (var child in mapping.ToArray())
+        foreach (var child in new List<KeyValuePair<string, JsonNode?>>(mapping))
         {
-            var name = Scalar(child.Key);
+            var name = child.Key;
 
             if (name == "$ref")
             {
-                AddDefinitionReference(child.Value, references);
+                if (Text(child.Value) is { } pointer && NamesADefinition(pointer))
+                {
+                    references.Add(mapping);
+                }
+
                 continue;
             }
 
-            if (name is null || IsExtension(name) || DataKeywords.Contains(name))
+            if (IsExtension(name) || DataKeywords.Contains(name))
             {
                 continue;
             }
@@ -826,52 +762,72 @@ internal static class OpenApi31Downgrade
         }
     }
 
-    /// <summary>Appends a reference when it points into a <c>$defs</c>.</summary>
-    /// <param name="target">The value the <c>$ref</c> key holds.</param>
-    /// <param name="references">Collects the reference scalars.</param>
-    private static void AddDefinitionReference(YamlNode? target, List<YamlScalarNode> references)
-    {
-        if (target is YamlScalarNode scalar
-            && scalar.Value is { } value
-            && NamesADefinition(value))
-        {
-            references.Add(scalar);
-        }
-    }
-
-    /// <summary>Follows a JSON pointer from the document's root, or returns <c>null</c> when it leads nowhere.</summary>
-    /// <param name="root">The document's root mapping.</param>
+    /// <summary>Resolves a JSON pointer and detaches what it names, so it can be moved elsewhere.</summary>
+    /// <remarks>
+    /// A node has one parent at a time, which is what keeps a JSON tree a tree - so a definition that is hoisted
+    /// has to leave the container it came from, or adding it under <c>components/schemas</c> would throw. The
+    /// pointer is followed segment by segment and the last one is removed from the container that held it, which
+    /// leaves every node inside the definition itself the instance it was: a reference further down the document
+    /// that is repointed later still reaches it.
+    /// </remarks>
+    /// <param name="root">The document's root.</param>
     /// <param name="pointer">The pointer, which starts with <c>#/</c>.</param>
-    /// <returns>The node the pointer names, or <c>null</c>.</returns>
-    private static YamlNode? Resolve(YamlMappingNode root, string pointer)
+    /// <param name="taken">The node the pointer named, detached from its container.</param>
+    /// <returns>Whether the pointer led anywhere.</returns>
+    private static bool TryTake(JsonNode? root, string pointer, out JsonNode? taken)
     {
-        YamlNode? current = root;
+        taken = null;
 
+        var segments = new List<string>();
         foreach (var raw in pointer.Split('/'))
         {
-            if (raw.Length == 0 || raw == "#")
-            {
-                continue;
-            }
-
-            var segment = Unescape(raw);
-
-            current = current switch
-            {
-                YamlMappingNode mapping => Find(mapping, segment),
-                YamlSequenceNode sequence when int.TryParse(segment, out var index)
-                    && index >= 0 && index < sequence.Children.Count => sequence.Children[index],
-                _ => null,
-            };
-
-            if (current is null)
-            {
-                return null;
-            }
+            if (raw.Length == 0 || raw == "#") continue;
+            segments.Add(Unescape(raw));
         }
 
-        return current;
+        if (segments.Count == 0)
+        {
+            return false;
+        }
+
+        JsonNode? current = root;
+        for (var index = 0; index < segments.Count - 1 && current is not null; index++)
+        {
+            current = current switch
+            {
+                JsonObject mapping => Find(mapping, segments[index]),
+                JsonArray array when Index(array, segments[index]) is { } at => array[at],
+                _ => null,
+            };
+        }
+
+        var name = segments[segments.Count - 1];
+
+        switch (current)
+        {
+            case JsonObject mapping when mapping.TryGetPropertyValue(name, out taken):
+                mapping.Remove(name);
+                return true;
+
+            case JsonArray array when Index(array, name) is { } at:
+                taken = array[at];
+                array.RemoveAt(at);
+                return true;
+
+            default:
+                return false;
+        }
     }
+
+    /// <summary>A sequence index, or <c>null</c> when the segment is not one the sequence has.</summary>
+    /// <param name="sequence">The sequence.</param>
+    /// <param name="segment">The pointer segment.</param>
+    /// <returns>The index, or <c>null</c>.</returns>
+    private static int? Index(JsonArray sequence, string segment)
+        => int.TryParse(segment, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
+            && index >= 0 && index < sequence.Count
+                ? index
+                : null;
 
     /// <summary>Resolves the escapes a JSON pointer uses for its two special characters.</summary>
     /// <param name="segment">A pointer segment.</param>
@@ -882,17 +838,17 @@ internal static class OpenApi31Downgrade
     /// <summary>The document's <c>components/schemas</c> mapping, created when the document has none.</summary>
     /// <param name="root">The document's root mapping.</param>
     /// <returns>The schemas mapping.</returns>
-    private static YamlMappingNode Schemas(YamlMappingNode root)
+    private static JsonObject Schemas(JsonObject root)
     {
-        if (Find(root, "components") is not YamlMappingNode components)
+        if (Find(root, "components") is not JsonObject components)
         {
-            components = new YamlMappingNode();
+            components = new JsonObject();
             Set(root, "components", components);
         }
 
-        if (Find(components, "schemas") is not YamlMappingNode schemas)
+        if (Find(components, "schemas") is not JsonObject schemas)
         {
-            schemas = new YamlMappingNode();
+            schemas = new JsonObject();
             Set(components, "schemas", schemas);
         }
 
@@ -901,17 +857,17 @@ internal static class OpenApi31Downgrade
 
     /// <summary>Drops the <c>$defs</c> mappings, whose definitions have been hoisted.</summary>
     /// <param name="node">The node to search.</param>
-    private static void RemoveDefinitions(YamlNode node)
+    private static void RemoveDefinitions(JsonNode? node)
     {
-        if (node is YamlMappingNode mapping)
+        if (node is JsonObject mapping)
         {
             RemoveDefinitionsFromMapping(mapping);
             return;
         }
 
-        if (node is YamlSequenceNode sequence)
+        if (node is JsonArray sequence)
         {
-            foreach (var item in sequence.Children.ToArray())
+            foreach (var item in new List<JsonNode?>(sequence))
             {
                 RemoveDefinitions(item);
             }
@@ -920,13 +876,13 @@ internal static class OpenApi31Downgrade
 
     /// <summary>Drops the definitions a mapping holds, and searches what is left.</summary>
     /// <param name="mapping">The mapping to search.</param>
-    private static void RemoveDefinitionsFromMapping(YamlMappingNode mapping)
+    private static void RemoveDefinitionsFromMapping(JsonObject mapping)
     {
-        foreach (var child in mapping.ToArray())
+        foreach (var child in new List<KeyValuePair<string, JsonNode?>>(mapping))
         {
-            var name = Scalar(child.Key);
+            var name = child.Key;
 
-            if (name is null || IsExtension(name) || DataKeywords.Contains(name))
+            if (IsExtension(name) || DataKeywords.Contains(name))
             {
                 continue;
             }
@@ -945,8 +901,8 @@ internal static class OpenApi31Downgrade
     /// <param name="name">The key.</param>
     /// <param name="value">The value it holds.</param>
     /// <returns>Whether the value is a definitions mapping.</returns>
-    private static bool IsDefinitionContainer(string name, YamlNode value)
-        => name is "$defs" or "definitions" && value is YamlMappingNode;
+    private static bool IsDefinitionContainer(string name, JsonNode? value)
+        => name is "$defs" or "definitions" && value is JsonObject;
 
     /// <summary>
     /// Maps a 3.1 document's <c>webhooks</c> into <c>paths</c>, the only operation container the mapping reads.
@@ -966,46 +922,37 @@ internal static class OpenApi31Downgrade
     /// <param name="root">The document's root mapping.</param>
     /// <param name="notes">Collects the constructs that were mapped with a loss.</param>
     /// <returns>Whether any webhook was mapped.</returns>
-    private static bool MergeWebhooks(YamlMappingNode root, List<(string What, string Why)> notes)
+    private static bool MergeWebhooks(JsonObject root, List<(string What, string Why)> notes)
     {
-        if (Find(root, WebhooksKeyword) is not YamlMappingNode webhooks)
+        if (Find(root, WebhooksKeyword) is not JsonObject webhooks)
         {
             return false;
         }
 
-        YamlMappingNode paths;
+        var paths = Find(root, "paths") as JsonObject;
 
-        if (Find(root, "paths") is YamlMappingNode declared)
+        if (paths is null)
         {
-            paths = declared;
-        }
-        else
-        {
-            paths = new YamlMappingNode();
+            paths = new JsonObject();
             Set(root, "paths", paths);
         }
 
         var merged = 0;
 
-        foreach (var webhook in webhooks.ToArray())
+        foreach (var webhook in new List<KeyValuePair<string, JsonNode?>>(webhooks))
         {
-            var name = Scalar(webhook.Key);
-            if (name is null)
-            {
-                continue;
-            }
-
-            var path = WebhookPath(name);
+            var path = WebhookPath(webhook.Key);
 
             if (Find(paths, path) is not null)
             {
                 notes.Add((
-                    $"the webhook '{name}'",
+                    $"the webhook '{webhook.Key}'",
                     $"the document already declares a path at '{path}', so the webhook was left out of the RPC surface"));
                 continue;
             }
 
-            paths.Add(new YamlScalarNode(path), webhook.Value);
+            webhooks.Remove(webhook.Key);
+            paths[path] = webhook.Value;
             merged++;
         }
 
@@ -1031,65 +978,66 @@ internal static class OpenApi31Downgrade
     /// <returns>The path the webhook is merged under.</returns>
     private static string WebhookPath(string name) => "/webhooks/" + name.TrimStart('/');
 
-    /// <summary>The value of a mapping's key, looked up by name.</summary>
+    /// <summary>The value of a mapping's key.</summary>
     /// <remarks>
-    /// Keys are the document author's text, so they are compared as text rather than by node identity: the
-    /// keys of the mapping the reader built are not the node instances this file writes.
+    /// Keys are the document author's text, so they are compared as text rather than by node identity: the keys
+    /// of the mapping the reader built are not the node instances this file writes.
     /// </remarks>
     /// <param name="mapping">The mapping.</param>
     /// <param name="name">The key to find.</param>
-    /// <returns>The value, or <c>null</c> when the mapping has no such key.</returns>
-    private static YamlNode? Find(YamlMappingNode mapping, string name)
-    {
-        var entry = Entry(mapping, name);
-        return entry.Key is null ? null : entry.Value;
-    }
+    /// <returns>The value, or <c>null</c> when the mapping has no such key - or holds a JSON null there.</returns>
+    private static JsonNode? Find(JsonObject mapping, string name)
+        => mapping.TryGetPropertyValue(name, out var value) ? value : null;
 
     /// <summary>Sets a key's value, replacing the value of an existing key and appending a new one.</summary>
     /// <param name="mapping">The mapping.</param>
     /// <param name="name">The key.</param>
     /// <param name="value">The value.</param>
-    private static void Set(YamlMappingNode mapping, string name, YamlNode value)
-    {
-        var entry = Entry(mapping, name);
-
-        if (entry.Key is null)
-        {
-            mapping.Add(new YamlScalarNode(name), value);
-        }
-        else
-        {
-            mapping.Children[entry.Key] = value;
-        }
-    }
+    private static void Set(JsonObject mapping, string name, JsonNode? value) => mapping[name] = value;
 
     /// <summary>Removes a key, whether or not the mapping had one.</summary>
     /// <param name="mapping">The mapping.</param>
     /// <param name="name">The key.</param>
-    private static void Remove(YamlMappingNode mapping, string name)
-    {
-        var entry = Entry(mapping, name);
+    private static void Remove(JsonObject mapping, string name) => mapping.Remove(name);
 
-        if (entry.Key is not null)
-        {
-            mapping.Children.Remove(entry.Key);
-        }
-    }
-
-    /// <summary>The mapping's entry whose key text is <paramref name="name"/>.</summary>
+    /// <summary>Removes a key and gives back the value it held.</summary>
     /// <remarks>
-    /// <c>default(KeyValuePair&lt;YamlNode, YamlNode&gt;)</c> carries a null key and a mapping never has one, so
-    /// "key is null" is the not-found answer and the three callers above need no second lookup. Looking the entry
-    /// up before touching the collection also means <c>Set</c> and <c>Remove</c> never mutate what they enumerate.
+    /// Named <c>Take</c> rather than a second <c>TryTake</c> overload on purpose: an overload taking
+    /// <see cref="JsonObject"/> would win overload resolution for a pointer call whose root happens to be one,
+    /// and the pointer would be looked up as a key of the root - a silent misread rather than a compile error.
     /// </remarks>
     /// <param name="mapping">The mapping.</param>
-    /// <param name="name">The key text to find.</param>
-    /// <returns>The entry, or <c>default</c> when the mapping has no such key.</returns>
-    private static KeyValuePair<YamlNode, YamlNode> Entry(YamlMappingNode mapping, string name)
-        => mapping.FirstOrDefault(child => Scalar(child.Key) == name);
+    /// <param name="name">The key.</param>
+    /// <param name="value">The value, detached from the mapping.</param>
+    /// <returns>Whether the mapping had such a key.</returns>
+    private static bool Take(JsonObject mapping, string name, out JsonNode? value)
+    {
+        if (!mapping.TryGetPropertyValue(name, out value))
+        {
+            return false;
+        }
 
-    /// <summary>The text of a scalar node, or <c>null</c> when the node is not a scalar.</summary>
+        mapping.Remove(name);
+        return true;
+    }
+
+    /// <summary>
+    /// The text of a scalar node, or <c>null</c> when the node is not one.
+    /// </summary>
+    /// <remarks>
+    /// The text is the JSON spelling of the value, not the runtime's: a boolean is <c>true</c> and not
+    /// <c>True</c>, and a number is its invariant digits. Two scalars are therefore comparable as text no matter
+    /// which YAML spelling produced them, which is what lets the rewrite above read a version, a type name and a
+    /// bound the same way.
+    /// </remarks>
     /// <param name="node">The node.</param>
     /// <returns>The text, or <c>null</c>.</returns>
-    private static string? Scalar(YamlNode? node) => node is YamlScalarNode scalar ? scalar.Value : null;
+    private static string? Text(JsonNode? node) => node?.GetValueKind() switch
+    {
+        JsonValueKind.String => node.GetValue<string>(),
+        JsonValueKind.True => "true",
+        JsonValueKind.False => "false",
+        JsonValueKind.Number => node.ToJsonString(),
+        _ => null,
+    };
 }

@@ -18,7 +18,7 @@ internal static class CliHarness
     public static string Spec(string fileName) => Path.Combine(AppContext.BaseDirectory, "openapi", fileName);
 
     /// <summary>A path inside the repository; the samples are not copied into the test output.</summary>
-    public static string RepositoryFile(params string[] parts) => Path.Combine(RepositoryRoot, Path.Combine(parts));
+    public static string RepositoryFile(params string[] parts) => Path.Combine([RepositoryRoot, .. parts]);
 
     /// <summary>An expected-output file that ships beside the tests, with platform line endings normalized.</summary>
     public static string ReadGolden(string fileName)

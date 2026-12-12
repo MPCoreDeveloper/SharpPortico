@@ -1,0 +1,11 @@
+{
+  "Coverlet": {
+    "Include": "[SharpPortico.*]*",
+    "Exclude": "[SharpPortico.Tests]*",
+    "Format": "cobertura",
+    "DeterministicReport": true,
+    "Threshold": 80,
+    "ThresholdType": "line",
+    "ThresholdStat": "Total"
+  }
+}

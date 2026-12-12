@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
-    <!-- Built on both runtimes, like the other sample: the hosting path is proven on both. -->
+    <!-- Built on the shipped runtime, like the other samples: the hosting path is proven, not assumed. -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <RootNamespace>SharpPortico.Samples.MinimalApiExample</RootNamespace>
     <OutputType>Exe</OutputType>
@@ -20,18 +20,25 @@
                       ReferenceOutputAssembly="false"
                       OutputItemType="Analyzer"
                       PrivateAssets="all" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.Readers.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpYaml.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpPortico.Abstractions.dll" />
   </ItemGroup>
+
+  <!--
+    The generator's folder travels with it (see the same target in GrpcServerExample, where the reason for a
+    target instead of an item is written down).
+  -->
+  <Target Name="AddGeneratorDependencies" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <Analyzer Include="$(SharpPorticoGeneratorOutDir)*.dll"
+                Exclude="$(SharpPorticoGeneratorOutDir)Microsoft.CodeAnalysis*.dll;$(SharpPorticoGeneratorOutDir)SharpPortico.SourceGenerator.dll" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Core" />
     <PackageReference Include="Grpc.Core.Api" />
     <PackageReference Include="Grpc.Net.Client" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <!-- Microsoft.Extensions.DependencyInjection arrives with the web framework reference on net11.0 (NU1510). -->
   </ItemGroup>
 
   <ItemGroup>

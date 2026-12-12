@@ -63,7 +63,11 @@ public sealed class SharpPorticoGenerator : IIncrementalGenerator
         var attributeWorkItems = attributeRequests
             .Select(static (req, _) => req?.ToWorkItem())
             .Where(static w => w is not null)
-            .Select(static (w, _) => w)
+            // The Where above has already dropped the nulls. The null-forgiving operator is what says so to the
+            // pipeline, so what is collected - and what MergeWorkItems receives - is an
+            // ImmutableArray<OpenApiWorkItem> rather than one carrying a nullability annotation that every
+            // consumer would have to defend against.
+            .Select(static (w, _) => w!)
             .Collect()
             .WithTrackingName("SP_AttributeWorkItems");
 

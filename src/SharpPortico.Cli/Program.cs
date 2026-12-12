@@ -172,26 +172,29 @@ internal static class Program
                 Content: text);
             var item = request.ToWorkItem();
 
-            var result = OpenApiParser.ParseAndMap(
-                item, ImmutableArray<AdditionalFileRequest>.Empty, CancellationToken.None);
+            // The generator's result becomes an outcome once, here: from this point the command switches over
+            // "mapped" or "refused", so the two-flag result cannot be read differently at each use.
+            var outcome = OpenApiParser
+                .ParseAndMap(item, ImmutableArray<AdditionalFileRequest>.Empty, CancellationToken.None)
+                .ToOutcome();
 
             if (format == OutputFormat.Json)
             {
-                return await WriteJsonReportAsync(file, result, item, outDir, stdout).ConfigureAwait(false);
+                return await WriteJsonReportAsync(file, outcome, item, outDir, stdout).ConfigureAwait(false);
             }
 
-            foreach (var diagnostic in result.Diagnostics)
+            foreach (var diagnostic in outcome.Diagnostics())
             {
                 await stderr.WriteLineAsync(Format(diagnostic)).ConfigureAwait(false);
             }
 
-            if (!result.IsSuccess || result.Model is null)
+            if (outcome is not Mapped mapped)
             {
                 await stderr.WriteLineAsync($"'{file}' was not mapped; nothing was generated.").ConfigureAwait(false);
                 return 1;
             }
 
-            var model = result.Model;
+            var model = mapped.Model;
             await stdout.WriteLineAsync($"spec:       {file}").ConfigureAwait(false);
             await stdout.WriteLineAsync($"service:    {model.ServiceName}").ConfigureAwait(false);
             await stdout.WriteLineAsync($"namespace:  {model.Namespace}").ConfigureAwait(false);
@@ -231,21 +234,37 @@ internal static class Program
     /// </summary>
     private static async Task<int> WriteJsonReportAsync(
         string file,
-        ParseResult result,
+        RunOutcome outcome,
         OpenApiWorkItem item,
         string? outDir,
         TextWriter stdout)
     {
-        var report = MappingReport.From(file, result.Model, result.Diagnostics);
-
-        if (result.IsSuccess && result.Model is not null && outDir is not null)
+        // The model is nullable after this switch on purpose: MappingReport is the shape a consumer reads, and it
+        // has an absent service when the contract was refused. What the switch buys is that the decision is taken
+        // once, from the outcome, instead of a bool being re-checked at each use.
+        GrpcModel? model = outcome switch
         {
-            var target = await WriteProtoAsync(result.Model, item, outDir).ConfigureAwait(false);
+            Mapped mapped => mapped.Model,
+            Refused => null,
+        };
+
+        var report = MappingReport.From(file, model, outcome.Diagnostics());
+
+        if (model is { } writable && outDir is not null)
+        {
+            var target = await WriteProtoAsync(writable, item, outDir).ConfigureAwait(false);
             report = report with { Descriptor = new DescriptorInfo(target) };
         }
 
         await stdout.WriteAsync(JsonReportWriter.Serialize(report)).ConfigureAwait(false);
-        return result.IsSuccess && result.Model is not null ? 0 : 1;
+
+        // The outcome decides the exit code, not the nullable model: a refusal produced a report too, and it is
+        // still a refusal.
+        return outcome switch
+        {
+            Mapped => 0,
+            Refused => 1,
+        };
     }
 
     /// <summary>

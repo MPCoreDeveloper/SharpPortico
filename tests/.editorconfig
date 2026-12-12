@@ -1,0 +1,6 @@
+# Test method names are sentences: `A_Warning_Still_Reaches_Standard_Error_And_Never_The_Summary` says what the
+# test asserts and what would break if it stopped holding, which is the one place a long identifier earns its
+# length. CA1707 wants no underscores instead, so the rule is off for this tree only - the product code under
+# src/ keeps it, and nothing else about the suite is relaxed.
+[*.cs]
+dotnet_diagnostic.CA1707.severity = none

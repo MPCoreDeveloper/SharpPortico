@@ -1,23 +1,36 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Both supported runtimes: a net10 application can reference this package as well as a net11 one. -->
+    <!-- One supported runtime: this package is consumed by a net11.0 application. -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <RootNamespace>SharpPortico</RootNamespace>
     <IsPackable>true</IsPackable>
     <Description>Tiny AOT-safe runtime helpers used by SharpPortico-generated gRPC code.</Description>
     <PackageId>SharpPortico.Runtime</PackageId>
+    <!--
+      The AOT/trim analyzers run on every build of this package, not only when a sample publishes. "AOT-safe and
+      reflection-free" is the claim the product is sold on, and until now the only thing that checked it was
+      samples/NativeAotExample's publish in CI - which sees the generated code and this library together, but only
+      after a change has already been merged and only on the jobs that publish. This turns the same analyzers on at
+      the library's own compile: a reflection call, a dynamic-code path or a trim-unsafe dependency introduced here
+      is a warning in the pull request that introduced it. It also marks the assembly as trimmable, which is what a
+      consumer's own publish reads.
+    -->
+    <IsAotCompatible>true</IsAotCompatible>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Core.Api" />
-    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" />
+    <!--
+      Caching.Abstractions, Configuration.Abstractions, DependencyInjection.Abstractions,
+      Logging.Abstractions and System.Text.Json are not listed: on net11.0 they are part of the
+      Microsoft.NETCore.App shared framework, so the SDK prunes a PackageReference to them (NU1510) - and the
+      package would otherwise declare a dependency its consumer already has by definition. The code uses those
+      types unchanged; the versions in Directory.Packages.props still pin them for anything that arrives
+      transitively. Caching.Memory and Http are not in that framework, so they are real dependencies.
+    -->
     <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
-    <PackageReference Include="System.Text.Json" />
     <PackageReference Include="Microsoft.Extensions.Http" />
   </ItemGroup>
 

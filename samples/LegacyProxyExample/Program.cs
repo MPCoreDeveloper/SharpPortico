@@ -21,7 +21,23 @@ const int GrpcPort = 50053;
 var builder = WebApplication.CreateBuilder();
 builder.Logging.ClearProviders();
 builder.WebHost.UseUrls($"http://localhost:{LegacyRestPort}");
+
+// The generated proxy compresses the bodies it sends (see compressRequests below), so the legacy service has to
+// read them: this middleware accepts gzip, deflate and brotli, and it is the only thing on this side that had to
+// change to turn the feature on.
+builder.Services.AddRequestDecompression();
+
 var app = builder.Build();
+
+// The decompression middleware below removes Content-Encoding once it has decoded the body, so a handler would
+// always see an empty header. This sample exists to show what the proxy put on the wire, so the value is captured
+// before it is stripped.
+app.Use(async (context, next) =>
+{
+    context.Items["legacy-request-encoding"] = context.Request.Headers.ContentEncoding.ToString();
+    await next(context);
+});
+app.UseRequestDecompression();
 
 var restCallCount = 0;
 var pets = new Dictionary<long, Pet>
@@ -50,9 +66,13 @@ app.MapPost("/pets", async (HttpContext ctx) =>
 {
     if (ctx.Request.Headers[LegacyApiKeyHeader].ToString() != LegacyKey)
         return Results.Unauthorized();
+    // What the proxy put on the wire, captured before the decompression middleware removed the header: "gzip" for
+    // the create below, and an empty string for a proxy that was not asked to compress.
+    var contentEncoding = ctx.Items["legacy-request-encoding"] as string ?? string.Empty;
     var pet = await ctx.Request.ReadFromJsonAsync<Pet>();
     if (pet is null) return Results.BadRequest();
     pets[pet.Id] = pet;
+    Console.WriteLine($"[legacy] POST /pets arrived with Content-Encoding '{contentEncoding}'");
     return Results.Json(pet, statusCode: StatusCodes.Status201Created);
 });
 
@@ -83,7 +103,11 @@ services.AddMemoryCache();
 services.AddSingleton<IKeyProvider>(_ => new DelegateKeyProvider(_ => LegacyKey));
 services.AddSingleton<IProxyCache, MemoryProxyCache>();
 services.AddSingleton<IProxyAuditLogger>(_ => new NullAuditLogger());
+// ASP0000: this sample hosts the generated gRPC service with Grpc.Core rather than an ASP.NET Core host, so
+// there is no `Configure` for the services to be injected into - the provider is the composition root itself.
+#pragma warning disable ASP0000 // Do not call 'BuildServiceProvider' from application code
 using var provider = services.BuildServiceProvider();
+#pragma warning restore ASP0000
 
 var options = new ProxyOptions
 {
@@ -95,7 +119,10 @@ var options = new ProxyOptions
 };
 
 using var httpClient = new HttpClient { BaseAddress = new Uri(options.BaseUrl) };
-var rest = new HttpRestClient(httpClient, options.BaseUrl);
+// The transport is the host's: the generated proxy calls IRestClient and never constructs one. compressRequests is
+// the one switch that changes the bytes on the wire, and the legacy service above is what decides whether it can be
+// turned on.
+var rest = new HttpRestClient(httpClient, options.BaseUrl, compressRequests: true);
 var proxy = new PetServiceProxy(options, rest,
     cache: provider.GetRequiredService<IProxyCache>(),
     keys: provider.GetRequiredService<IKeyProvider>(),
@@ -135,6 +162,7 @@ var created = await client.CreatePetAsync(new CreatePetRequest { Body = new Pet 
 Console.WriteLine($"CreatePet -> id={created.Data?.Id} {created.Data?.Name} (REST calls so far: {restCallCount})");
 
 Console.WriteLine($"TOTAL REST calls: {restCallCount}  (expected 4: get + bypass + list + create)");
+Console.WriteLine("The create was sent gzip-compressed; the legacy line above shows the encoding it received.");
 Console.WriteLine("Proxy demo complete.");
 await server.ShutdownAsync();
 await app.StopAsync();

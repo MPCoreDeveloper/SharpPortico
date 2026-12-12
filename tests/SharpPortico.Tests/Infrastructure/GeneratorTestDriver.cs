@@ -32,8 +32,8 @@ internal static class GeneratorTestDriver
         string specContent,
         string? serviceName = null,
         string? namespaceName = null,
-        CancellationToken ct = default,
-        bool enableProxy = false)
+        bool enableProxy = false,
+        CancellationToken ct = default)
     {
         var item = Item(specContent, serviceName, namespaceName, enableProxy);
         var result = OpenApiParser.ParseAndMap(item, ImmutableArray<AdditionalFileRequest>.Empty, ct);
@@ -76,8 +76,8 @@ internal static class GeneratorTestDriver
         string specContent,
         string? serviceName = null,
         string? namespaceName = null,
-        CancellationToken ct = default,
-        bool enableProxy = false)
+        bool enableProxy = false,
+        CancellationToken ct = default)
     {
         var item = Item(specContent, serviceName, namespaceName, enableProxy);
         var result = OpenApiParser.ParseAndMap(item, ImmutableArray<AdditionalFileRequest>.Empty, ct);

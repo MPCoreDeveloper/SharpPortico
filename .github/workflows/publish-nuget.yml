@@ -19,7 +19,7 @@ permissions:
   id-token: write # lets this job ask GitHub for the OIDC token nuget.org exchanges for a key
 
 env:
-  DOTNET_VERSION: '11.0.100-rc.1.26425.128'
+  DOTNET_VERSION: '11.0.x'
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   DOTNET_NOLOGO: true
@@ -32,19 +32,40 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Setup .NET (both supported runtimes)
-        uses: actions/setup-dotnet@v4
+      - name: Setup .NET (the supported runtime)
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
-            10.0.x
-            11.0.100-rc.1.26425.128
+            11.0.x
+          cache: true
+          cache-dependency-path: |
+            Directory.Packages.props
+            **/*.csproj
 
       - name: Restore
         run: dotnet restore SharpPortico.slnx
+
+      # A push that touches a package input without moving the version republishes a number nuget.org already
+      # has, and --skip-duplicate below turns that into a green run that published nothing - which is how a
+      # dependency bump looked like a release. Ask the feed first: either the version is new (so the push below
+      # is real) or it exists (so there is nothing to publish, and the run says which number to bump).
+      - name: Is this version new to the feed?
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(grep -oP '(?<=<SharpPorticoProductVersion>)[^<]+' Directory.Build.props)"
+          echo "packaging version: $version"
+          if curl -sf "https://api.nuget.org/v3-flatcontainer/sharpportico.runtime/$version/sharpportico.runtime.nuspec" >/dev/null; then
+            echo "::warning title=Nothing to publish::SharpPorticoProductVersion $version is already on nuget.org. Bump it in Directory.Build.props to publish what this push changed."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Build (Release)
         run: dotnet build SharpPortico.slnx --configuration Release --no-restore /p:ContinuousIntegrationBuild=true
@@ -75,7 +96,10 @@ jobs:
       # ("No matching trust policy owned by user ...") - which reads like a missing policy but is a missing
       # login, and cost this repository one release. The action is pinned to the commit its v1 tag points
       # at, because a tag can be moved and this step is handed the token that mints a key.
+      # Not reached when the version is already on the feed: there is no key to mint for a push that would be
+      # skipped as a duplicate.
       - name: NuGet login (OIDC to temporary API key)
+        if: steps.version.outputs.publish == 'true'
         uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
@@ -84,6 +108,7 @@ jobs:
       # A 403 here is the policy, not the package: the token's repository owner, repository and workflow file
       # must match the policy exactly, and the policy's scope must cover the package id.
       - name: Publish to NuGet.org
+        if: steps.version.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -114,4 +139,10 @@ jobs:
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "**Trigger**: ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
           echo "**Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          if [ "${{ steps.version.outputs.publish }}" = "true" ]; then
+            echo "**Pushed**: yes" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "**Pushed**: no - this version is already on nuget.org, so there was nothing to publish" >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "" >> $GITHUB_STEP_SUMMARY
           ls -1 ./artifacts/*.nupkg | xargs -I {} basename {} >> $GITHUB_STEP_SUMMARY

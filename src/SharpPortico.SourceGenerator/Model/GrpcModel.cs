@@ -64,6 +64,10 @@ public sealed record FieldModel(
     bool IsRepeated = false,
     bool IsOptional = false);
 
+// CA1720: these members are named after the protobuf scalar types they map to - that is the vocabulary of the
+// schema this generator reads and of the descriptor it writes, so the type name is the identifier, not an
+// accident. Suppressed here rather than project-wide, so a new CA1720 a few files away still reports.
+#pragma warning disable CA1720 // Identifier contains type name
 public enum FieldKind
 {
     String,
@@ -79,6 +83,7 @@ public enum FieldKind
     Message,
     Timestamp
 }
+#pragma warning restore CA1720
 
 public sealed record ServiceModel(
     string Name,

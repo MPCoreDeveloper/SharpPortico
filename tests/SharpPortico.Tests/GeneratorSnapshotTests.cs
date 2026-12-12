@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using SharpPortico.Tests.Infrastructure;
 using Xunit;
@@ -27,6 +28,12 @@ public class GeneratorSnapshotTests
         // Messages + enum.
         Assert.Contains("public sealed partial class Pet :", result.GeneratedSource);
         Assert.Contains("public enum StatusEnum", result.GeneratedSource);
+
+        // A string property is field-backed - C# 14's `field` keyword - so the emitted type declares no
+        // `_field_Name` member for it, while the getter still answers the protobuf default. The compilation
+        // tests prove the shape is accepted at C# 14 and C# 15; this is what proves the shape is emitted.
+        Assert.Contains("get => field ?? string.Empty;", result.GeneratedSource, StringComparison.Ordinal);
+        Assert.DoesNotContain("_field_Name", result.GeneratedSource, StringComparison.Ordinal);
     }
 
     [Fact]

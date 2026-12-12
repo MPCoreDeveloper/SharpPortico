@@ -1,27 +1,40 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- The tests run on every framework the product ships on, which is what makes "we support both" a
+    <!-- The tests run on the framework the product ships on, which is what makes "we support it" a
          fact rather than an intention. -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!-- xUnit.net v3 test projects are stand-alone executables: the build produces the runner. -->
+    <OutputType>Exe</OutputType>
     <RootNamespace>SharpPortico.Tests</RootNamespace>
     <Nullable>enable</Nullable>
+    <!--
+      xUnit1051 asks every call that accepts a CancellationToken to pass TestContext.Current.CancellationToken.
+      The tests drive the generator in process and synchronously - GeneratorTestDriver has the token as a seam
+      for a caller that wants it, and nothing in the generator observes it mid-run - so the call sites would
+      carry a token that cancels nothing. Suppressed as a rule, with the reason here, rather than at 43 call
+      sites where it would read as intent.
+    -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" />
-    <PackageReference Include="xunit" />
-    <PackageReference Include="xunit.runner.visualstudio" />
+    <!--
+      xUnit.net v3 carries the Microsoft.Testing.Platform runner that `dotnet test` drives (opted into in
+      global.json), so the three VSTest-era packages are gone: Microsoft.NET.Test.Sdk (the VSTest host),
+      xunit.runner.visualstudio (the VSTest adapter) and coverlet.collector (a VSTest data collector that
+      nothing here ever asked for a report from). A v3 project is a stand-alone executable, which is why
+      OutputType is Exe above.
+    -->
+    <PackageReference Include="xunit.v3" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
-    <PackageReference Include="Microsoft.OpenApi.Readers" />
-    <PackageReference Include="SharpYaml" />
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Core.Api" />
     <PackageReference Include="Grpc.Net.Client" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
-    <PackageReference Include="coverlet.collector" />
+    <PackageReference Include="coverlet.MTP" />
   </ItemGroup>
 
   <ItemGroup>
@@ -41,6 +54,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!--
+      Coverage settings travel with the assembly: coverlet reads them from the output directory, and the
+      threshold in there is the gate (a run below it exits non-zero).
+    -->
+    <None Update="coverlet.mtp.appsettings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="openapi\*.yaml" CopyToOutputDirectory="PreserveNewest" />
     <!-- The golden reports travel with the tests: they are the expected output, not fixtures to re-create. -->
     <None Update="openapi\*.txt" CopyToOutputDirectory="PreserveNewest" />

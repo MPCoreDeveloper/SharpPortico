@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <!-- Both supported runtimes: a tool package carries one folder per TFM and the SDK picks by runtime. -->
+    <!-- One supported runtime: the tool package carries a single tools/<tfm> folder. -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <RootNamespace>SharpPortico.Cli</RootNamespace>
     <ToolCommandName>sharpportico</ToolCommandName>
@@ -16,8 +16,6 @@
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
     <PackageReference Include="Microsoft.OpenApi" />
-    <PackageReference Include="Microsoft.OpenApi.Readers" />
-    <PackageReference Include="SharpYaml" />
     <!--
       The generator's diagnostics are Roslyn diagnostics, so the CLI has to be able to load the compiler
       assembly to read a DiagnosticDescriptor's id and message. It is a build-time dependency of the

@@ -19,6 +19,9 @@ namespace SharpPortico.Tests;
 /// </summary>
 public class CliJsonReportTests
 {
+    /// <summary>The RPC order <see cref="OrderedSpec"/> declares, which is not alphabetical.</summary>
+    private static readonly string[] DeclaredOrder = ["Zulu", "Alpha", "Mike"];
+
     [Fact]
     public async Task A_Mapped_Spec_Becomes_One_Document()
     {
@@ -59,7 +62,7 @@ public class CliJsonReportTests
         Assert.Empty(root.GetProperty("diagnostics").EnumerateArray());
 
         // A document, not a document plus a line: exactly one trailing newline and no byte-order mark.
-        Assert.True(stdout.EndsWith("\n", StringComparison.Ordinal), "the document must end with a newline");
+        Assert.True(stdout.EndsWith('\n'), "the document must end with a newline");
         Assert.False(stdout.EndsWith("\n\n", StringComparison.Ordinal), "the document must end with one newline");
         Assert.False(stdout.StartsWith('\uFEFF'), "the document must not start with a byte-order mark");
     }
@@ -284,7 +287,7 @@ public class CliJsonReportTests
             .ToArray();
 
         // Not alphabetical: Zulu, Alpha, Mike is the order the specification declares.
-        Assert.Equal(new[] { "Zulu", "Alpha", "Mike" }, names);
+        Assert.Equal(DeclaredOrder, names);
 
         // The diagnostics arrive in the order the generator reported them, which is the order the text mode prints.
         var fleet = CliHarness.RepositoryFile("samples", "NativeAotExample", "openapi", "fleet-3.1.yaml");

@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <TargetFramework>$(SharpPorticoGeneratorTargetFramework)</TargetFramework>
+    <!-- The analyzer names its own language version; see SharpPorticoGeneratorLangVersion in Directory.Build.props. -->
+    <LangVersion>$(SharpPorticoGeneratorLangVersion)</LangVersion>
     <RootNamespace>SharpPortico</RootNamespace>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

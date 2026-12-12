@@ -2,27 +2,43 @@
   <!--
     SharpPortico centralized build properties.
 
-    .NET forward-compat strategy:
-      * The product ships on net10.0 AND net11.0 from one branch. What ships, and what is tested, is
+    .NET strategy:
+      * The product ships on net11.0. What ships, and what is tested, is
         SharpPorticoNetTargetFrameworks; the source generator stays on netstandard2.0 because Roslyn loads
         analyzers on that TFM - it is a hard requirement, not a downgrade, and it is also what makes the
         package usable from any consumer TFM.
-      * LangVersion is preview for this repository's own code. Multi-targeting is what keeps that honest:
-        code that needs a .NET 11 API does not compile against net10, so the second target framework is a
-        check rather than a claim.
+      * Language version is a named number for both rings, never `preview`: C# 15 for the product's own net11.0
+        code, which is what the .NET 11 SDK defaults to - naming it is what keeps an SDK update from silently
+        changing what compiles - and C# 15 for the analyzer as well, named separately because its syntax is ours
+        alone and independent of the TFM it targets (netstandard2.0, whose default would be C# 7.3). Generated
+        code for consumers is held to C# 14 instead, because a consumer's language version is their choice;
+        GeneratedCodeCompilationTests compiles the emission at both versions so the claim is checked rather than
+        stated.
   -->
 
   <PropertyGroup>
     <!-- The TFM a project uses when it targets one runtime (samples, and the default). -->
     <SharpPorticoNetTargetFramework>net11.0</SharpPorticoNetTargetFramework>
     <!-- The runtimes the product ships on, and every framework the tests run against. -->
-    <SharpPorticoNetTargetFrameworks>net10.0;net11.0</SharpPorticoNetTargetFrameworks>
+    <SharpPorticoNetTargetFrameworks>net11.0</SharpPorticoNetTargetFrameworks>
     <!-- TFM for compiler-hosted assemblies (source generator + abstractions) -->
     <SharpPorticoGeneratorTargetFramework>netstandard2.0</SharpPorticoGeneratorTargetFramework>
-    <SharpPorticoLangVersion>preview</SharpPorticoLangVersion>
-    <SharpPorticoProductVersion>1.5.0</SharpPorticoProductVersion>
+    <!--
+      The language version the product's own net11.0 code is held to. C# 15 is the .NET 11 default; naming it is
+      what keeps the build from compiling a different language after an SDK update, and it is what makes "this
+      repository is C# 15" a fact rather than a description of whatever preview unlocked that day.
+    -->
+    <SharpPorticoLangVersion>15.0</SharpPorticoLangVersion>
+    <!--
+      The analyzer's language version, named separately because the two move on different schedules: the
+      product's C# version travels with the runtime it ships on, while the analyzer's syntax is compiled once by
+      this repository and only loaded by whatever compiler host runs it. It has to be named at all because the
+      analyzer targets netstandard2.0, whose default language version is C# 7.3.
+    -->
+    <SharpPorticoGeneratorLangVersion>15.0</SharpPorticoGeneratorLangVersion>
+    <SharpPorticoProductVersion>2.1.0</SharpPorticoProductVersion>
     <!-- AssemblyVersion/FileVersion must be numeric; the package version may carry a prerelease suffix. -->
-    <SharpPorticoAssemblyVersion>1.5.0.0</SharpPorticoAssemblyVersion>
+    <SharpPorticoAssemblyVersion>2.1.0.0</SharpPorticoAssemblyVersion>
     <!-- Centralized versioning: every packable/runnable assembly uses the product version above. -->
     <Version>$(SharpPorticoProductVersion)</Version>
     <AssemblyVersion>$(SharpPorticoAssemblyVersion)</AssemblyVersion>

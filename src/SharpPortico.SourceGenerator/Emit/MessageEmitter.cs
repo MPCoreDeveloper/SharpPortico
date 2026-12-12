@@ -465,12 +465,16 @@ internal static class MessageEmitter
         }
         if (f.Kind == FieldKind.String)
         {
-            w.Line($"private string? _field_{f.Name};");
+            // C# 14's field keyword: the compiler synthesizes the backing field, so the emitted type declares none.
+            // The read still answers the protobuf default, because a string is never null on the wire - and that
+            // fallback is what lets the property be non-nullable while the field behind it can still be unset.
+            // The presence members further down cannot use it: Clear{Field} is a separate method, and `field`
+            // only means anything inside the property's own accessors.
             w.Line($"public {FieldPropertyType(f)} {f.Name}");
             w.Line("{");
             w.Open();
-            w.Line($"get {{ return _field_{f.Name} ?? string.Empty; }}");
-            w.Line($"set {{ _field_{f.Name} = value; }}");
+            w.Line("get => field ?? string.Empty;");
+            w.Line("set => field = value;");
             w.Close();
             w.Line("}");
             return;
@@ -488,6 +492,12 @@ internal static class MessageEmitter
     /// this the contract's <c>nullable: true</c> arrived as a 0 or an empty string that a consumer could not tell
     /// from a value nobody had sent. A string or a <c>bytes</c> field keeps a nullable backing field and reads it
     /// back as the protobuf default, exactly as the other reference-typed fields do.
+    /// <para>
+    /// C# 14's <c>field</c> keyword - which the plain string property above uses to drop its backing field - cannot
+    /// replace it here: <c>Clear{Field}()</c> is a separate method that has to write the value, and <c>field</c>
+    /// only exists inside the property's own accessors. The presence members are the reason this path keeps a real
+    /// field, not an accident of the emitter.
+    /// </para>
     /// </remarks>
     /// <param name="w">The writer.</param>
     /// <param name="f">The field.</param>

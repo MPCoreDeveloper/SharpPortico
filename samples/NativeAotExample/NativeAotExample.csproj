@@ -4,9 +4,8 @@
     <!--
       The product's central claim is that the generated code is reflection-free. A claim about reflection is
       only settled by a publish that removes it: this sample is compiled ahead of time, so a call that works
-      because something was reflected over fails here rather than in a consumer's release pipeline. The
-      runtimes the product ships on are the runtimes this is built on; CI publishes net10.0, where the AOT
-      toolchain is released and not a release candidate.
+      because something was reflected over fails here rather than in a consumer's release pipeline. It is
+      built on the runtime the product ships on; CI publishes net11.0, where the AOT toolchain is released.
     -->
     <TargetFrameworks>$(SharpPorticoNetTargetFrameworks)</TargetFrameworks>
     <RootNamespace>SharpPortico.Samples.NativeAotExample</RootNamespace>
@@ -33,11 +32,18 @@
                       ReferenceOutputAssembly="false"
                       OutputItemType="Analyzer"
                       PrivateAssets="all" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.Readers.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpYaml.dll" />
-    <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpPortico.Abstractions.dll" />
   </ItemGroup>
+
+  <!--
+    The generator's folder travels with it (see the same target in GrpcServerExample, where the reason for a
+    target instead of an item is written down).
+  -->
+  <Target Name="AddGeneratorDependencies" BeforeTargets="CoreCompile" DependsOnTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <Analyzer Include="$(SharpPorticoGeneratorOutDir)*.dll"
+                Exclude="$(SharpPorticoGeneratorOutDir)Microsoft.CodeAnalysis*.dll;$(SharpPorticoGeneratorOutDir)SharpPortico.SourceGenerator.dll" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" />

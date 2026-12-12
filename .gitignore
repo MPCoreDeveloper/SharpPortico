@@ -23,10 +23,14 @@ out/
 
 # AI agent tooling. The skills CLI installs the same skill set once per editor, so the tree can pick
 # up .agents/, .claude/ and .continue/ from nothing but a tool install; none of the three, and no
-# captured build log, is an input to the generator, the CLI or either package.
+# captured build log, is an input to the generator, the CLI or either package. Cline's rules, the
+# spec-kit scaffolding and the skills lock file are the same category.
 .agents/
 .claude/
+.clinerules/
 .continue/
+.specify/
+skills-lock.json
 .full.txt
 
 # Test results

@@ -244,7 +244,7 @@ internal static class ProxyEmitter
             w.Line($"var {first} = true;");
             if (f.Kind == FieldKind.Message)
             {
-                w.Line($"foreach (var item in msg.{f.Name}) {{ if (!{first}) sb.Append(','); {first} = false; sb.Append(Serialize{camel(f.TypeName)}(item)); }}");
+                w.Line($"foreach (var item in msg.{f.Name}) {{ if (!{first}) sb.Append(','); {first} = false; sb.Append(Serialize{camel(MessageType(f))}(item)); }}");
             }
             else
             {
@@ -287,7 +287,7 @@ internal static class ProxyEmitter
                 w.Line($"sb.Append('\\\"').Append(global::System.Convert.ToBase64String(msg.{f.Name}.ToByteArray())).Append('\\\"');");
                 break;
             case FieldKind.Message:
-                w.Line($"if (msg.{f.Name} is not null) sb.Append(Serialize{camel(f.TypeName)}(msg.{f.Name})); else sb.Append(\"null\");");
+                w.Line($"if (msg.{f.Name} is not null) sb.Append(Serialize{camel(MessageType(f))}(msg.{f.Name})); else sb.Append(\"null\");");
                 break;
             default:
                 w.Line($"sb.Append(global::System.Globalization.CultureInfo.InvariantCulture, $\"{{msg.{f.Name}}}\");");
@@ -315,7 +315,7 @@ internal static class ProxyEmitter
         {
             w.Line($"if (el.ValueKind == global::System.Text.Json.JsonValueKind.Object && msg.{singleMsg.Name} is null)");
             w.Open();
-            w.Line($"{{ var n = new {singleMsg.TypeName}(); Parse{camel(singleMsg.TypeName)}Element(el, n); msg.{singleMsg.Name} = n; }}");
+            w.Line($"{{ var n = new {MessageType(singleMsg)}(); Parse{camel(MessageType(singleMsg))}Element(el, n); msg.{singleMsg.Name} = n; }}");
             w.Close();
             return;
         }
@@ -327,7 +327,7 @@ internal static class ProxyEmitter
         {
             w.Line($"if (el.ValueKind == global::System.Text.Json.JsonValueKind.Array)");
             w.Open();
-            w.Line($"foreach (var itemEl in el.EnumerateArray()) {{ var n = new {singleRepeatedMsg.TypeName}(); Parse{camel(singleRepeatedMsg.TypeName)}Element(itemEl, n); msg.{singleRepeatedMsg.Name}.Add(n); }}");
+            w.Line($"foreach (var itemEl in el.EnumerateArray()) {{ var n = new {MessageType(singleRepeatedMsg)}(); Parse{camel(MessageType(singleRepeatedMsg))}Element(itemEl, n); msg.{singleRepeatedMsg.Name}.Add(n); }}");
             w.Close();
         }
     }
@@ -343,7 +343,7 @@ internal static class ProxyEmitter
             w.Open();
             if (f.Kind == FieldKind.Message)
             {
-                w.Line($"foreach (var itemEl in {e}.EnumerateArray()) {{ var item = new {f.TypeName}(); Parse{camel(f.TypeName)}Element(itemEl, item); {prop}.Add(item); }}");
+                w.Line($"foreach (var itemEl in {e}.EnumerateArray()) {{ var item = new {MessageType(f)}(); Parse{camel(MessageType(f))}Element(itemEl, item); {prop}.Add(item); }}");
             }
             else
             {
@@ -370,7 +370,7 @@ internal static class ProxyEmitter
                 w.Line($"{prop} = {e}.ValueKind == global::System.Text.Json.JsonValueKind.Null ? string.Empty : {e}.GetString() ?? string.Empty;");
                 break;
             case FieldKind.Message:
-                w.Line($"if ({e}.ValueKind != global::System.Text.Json.JsonValueKind.Null) {{ var nested = new {f.TypeName}(); Parse{camel(f.TypeName)}Element({e}, nested); {prop} = nested; }}");
+                w.Line($"if ({e}.ValueKind != global::System.Text.Json.JsonValueKind.Null) {{ var nested = new {MessageType(f)}(); Parse{camel(MessageType(f))}Element({e}, nested); {prop} = nested; }}");
                 break;
             case FieldKind.Int32:
                 w.Line($"{prop} = {e}.GetInt32();");
@@ -452,4 +452,18 @@ internal static class ProxyEmitter
     };
 
     private static string camel(string s) => char.ToLowerInvariant(s[0]) + s.Substring(1);
+
+    /// <summary>
+    /// The C# type name a message-kind field holds.
+    /// </summary>
+    /// <remarks>
+    /// The mapper sets <see cref="FieldModel.TypeName"/> on every message field, but the model carries it as
+    /// nullable because scalar fields have none. Interpolating that null would emit <c>new ()</c> and a
+    /// <c>ParseElement</c> with no argument — a consumer's file that does not compile, which is the failure this
+    /// generator exists to prevent. Failing here names the field instead, so the invariant being broken is
+    /// reported rather than emitted.
+    /// </remarks>
+    private static string MessageType(FieldModel f) =>
+        f.TypeName ?? throw new InvalidOperationException(
+            $"field '{f.Name}' is a message field and has no C# type name");
 }

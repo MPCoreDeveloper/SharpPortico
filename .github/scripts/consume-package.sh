@@ -85,7 +85,7 @@ cat > consumer.csproj <<EOF
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <SharpPorticoServiceName>ConsumerService</SharpPorticoServiceName>
@@ -94,9 +94,9 @@ cat > consumer.csproj <<EOF
 
   <ItemGroup>
     <PackageReference Include="SharpPortico.SourceGenerator" Version="$version" />
-    <PackageReference Include="Google.Protobuf" Version="3.36.0" />
-    <PackageReference Include="Grpc.Core.Api" Version="2.66.0" />
-    <PackageReference Include="Grpc.Net.Client" Version="2.66.0" />
+    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Grpc.Core.Api" Version="2.85.0" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
   </ItemGroup>
 
   <ItemGroup>

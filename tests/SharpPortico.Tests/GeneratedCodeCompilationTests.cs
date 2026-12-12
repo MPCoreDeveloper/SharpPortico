@@ -34,8 +34,22 @@ public class GeneratedCodeCompilationTests
         Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values));
     }
 
-    [Fact]
-    public void The_Contract_Also_Compiles_As_CSharp_14_Because_That_Is_What_A_Net10_Consumer_Has()
+    /// <summary>
+    /// The emission compiles at every language version a consumer may pin, which is what this package promises:
+    /// the runtime is net11.0, but a project may still pin `LangVersion`, and the generated file has to compile in
+    /// both worlds.
+    /// </summary>
+    /// <remarks>
+    /// C# 14 is the floor - it is the language the emission is written in, and the `field` keyword it uses for a
+    /// string property's backing field is a C# 14 feature. C# 15 is what a net11.0 project gets by default, so the
+    /// two are the ends of the range: a construct only the newer compiler accepts would break the older half
+    /// unnoticed, and one the newer compiler rejects was never noticed while only the older one was checked.
+    /// </remarks>
+    /// <param name="languageVersion">The version to compile the emission at.</param>
+    [Theory]
+    [InlineData(LanguageVersion.CSharp14)]
+    [InlineData(LanguageVersion.CSharp15)]
+    public void The_Contract_Compiles_At_Every_Language_Version_A_Consumer_May_Pin(LanguageVersion languageVersion)
     {
         var result = GeneratorTestDriver.Run(
             File.ReadAllText(PetstorePath),
@@ -43,10 +57,7 @@ public class GeneratedCodeCompilationTests
             namespaceName: "SharpPortico.Samples.Generated");
 
         Assert.Empty(result.Diagnostics);
-
-        // The product ships on net10 and net11, so the emitted code has to fit in net10's language version
-        // as well - a claim that is easy to make and cheap to check.
-        Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values, LanguageVersion.CSharp14));
+        Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values, languageVersion));
     }
 
     [Fact]

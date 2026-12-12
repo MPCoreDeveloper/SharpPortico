@@ -16,11 +16,24 @@ public sealed class HttpRestClient : IRestClient
 {
     private readonly HttpClient _http;
     private readonly string _baseUrl;
+    private readonly bool _compressRequests;
 
-    public HttpRestClient(HttpClient http, string baseUrl)
+    /// <summary>Creates a transport over an <see cref="HttpClient"/>.</summary>
+    /// <param name="http">The client the calls travel over.</param>
+    /// <param name="baseUrl">The legacy service's base URL, without a trailing slash.</param>
+    /// <param name="compressRequests">
+    /// When <see langword="true"/>, a request body is sent gzip-compressed and the request carries
+    /// <c>Content-Encoding: gzip</c>. It is off by default because it is a property of the <em>server</em> the proxy
+    /// talks to, not of the proxy: an endpoint that does not read compressed bodies refuses every call, so the host
+    /// turns it on once it knows the legacy service accepts them. The transport is chosen by the host rather than by
+    /// the generated proxy - the proxy calls <see cref="IRestClient"/> and never constructs one - which is why the
+    /// flag lives here and not on <see cref="ProxyOptions"/>.
+    /// </param>
+    public HttpRestClient(HttpClient http, string baseUrl, bool compressRequests = false)
     {
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _baseUrl = (baseUrl ?? string.Empty).TrimEnd('/');
+        _compressRequests = compressRequests;
     }
 
     public RestResponse Send(RestRequest request)
@@ -38,7 +51,13 @@ public sealed class HttpRestClient : IRestClient
 
         if (request.Body is { Length: > 0 } body)
         {
-            msg.Content = new ByteArrayContent(body);
+            // .NET 11's wrapper compresses while the request serializes and owns the Content-Encoding header, so
+            // the body is never inflated into a second array just to be compressed into a third.
+            HttpContent content = _compressRequests
+                ? new GZipCompressedContent(new ByteArrayContent(body))
+                : new ByteArrayContent(body);
+
+            msg.Content = content;
             if (!string.IsNullOrEmpty(request.ContentType))
                 msg.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(request.ContentType);
         }
@@ -84,10 +103,28 @@ public sealed class HttpRestClient : IRestClient
 
     private static byte[] ReadBody(HttpResponseMessage response)
     {
-        if (response.Content is null) return Array.Empty<byte>();
+        if (response.Content is null) return [];
+
         using var stream = response.Content.ReadAsStream();
-        using var ms = new MemoryStream();
+
+        // A body that declares its length is buffered once, at its size; a chunked one declares nothing and keeps
+        // the default growth. Copying into a stream that has to double its buffer each time is the difference
+        // between one allocation and a handful of them per call, on the path every proxied response travels.
+        using var ms = new MemoryStream(CapacityFor(response.Content));
         stream.CopyTo(ms);
         return ms.ToArray();
     }
+
+    /// <summary>The buffer size a content declares, or zero when it declares none.</summary>
+    /// <remarks>
+    /// The declared length is a hint from the other end and is not trusted as a size: a value that is absent,
+    /// zero, negative or larger than an array can be answers zero, which leaves <see cref="MemoryStream"/> on its
+    /// own default rather than reserving what a response claimed.
+    /// </remarks>
+    /// <param name="content">The response content.</param>
+    /// <returns>The capacity to create the buffer with.</returns>
+    private static int CapacityFor(HttpContent content)
+        => content.Headers.ContentLength is { } length && length is > 0 and <= int.MaxValue
+            ? (int)length
+            : 0;
 }

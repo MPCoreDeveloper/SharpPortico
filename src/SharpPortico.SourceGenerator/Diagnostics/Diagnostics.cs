@@ -97,8 +97,8 @@ internal static class Diagnostics
     public static DiagnosticDescriptor OpenApi31ParsedAs30 { get; } = new(
         id: "SP1002",
         title: "OpenAPI 3.1 parsed as 3.0",
-        messageFormat: "SharpPortico parsed '{0}' as OpenAPI 3.0: the bundled parser (Microsoft.OpenApi 1.6.x) does "
-            + "not read a 3.1 document, so it was rewritten to the 3.0 equivalent first - {1}",
+        messageFormat: "SharpPortico parsed '{0}' as OpenAPI 3.0: the document is rewritten to the 3.0 equivalent "
+            + "before it is mapped, so each construct protobuf cannot carry is named - {1}",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
         isEnabledByDefault: true,

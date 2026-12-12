@@ -4,8 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Threading;
-using Microsoft.OpenApi.Any;
-using Microsoft.OpenApi.Models;
+using OpenApiSchema = SharpPortico.Generator.Mapping.SchemaView;
 using SharpPortico.Generator.Model;
 
 namespace SharpPortico.Generator.Mapping;
@@ -33,7 +32,7 @@ internal sealed class SchemaMapper
     /// <summary>The C# type an arbitrary JSON value maps to, which is protobuf's own.</summary>
     private const string JsonValueCsType = "global::Google.Protobuf.WellKnownTypes.Value";
 
-    private readonly OpenApiDocument _document;
+    private readonly IReadOnlyDictionary<string, OpenApiSchema> _componentSchemas;
     private readonly CancellationToken _ct;
     private readonly Dictionary<string, MessageModel> _messages = new(StringComparer.Ordinal);
     private readonly Dictionary<string, EnumModel> _enums = new(StringComparer.Ordinal);
@@ -41,7 +40,7 @@ internal sealed class SchemaMapper
     private readonly List<(string Where, string Why)> _nullabilityLosses = [];
 
     /// <summary>Component schemas of the document being mapped; used to detect enum references.</summary>
-    public IDictionary<string, OpenApiSchema>? ComponentSchemas => _document.Components?.Schemas;
+    public IReadOnlyDictionary<string, OpenApiSchema> ComponentSchemas => _componentSchemas;
 
     /// <summary>All messages registered during mapping (by name, first wins).</summary>
     public IReadOnlyList<MessageModel> GetAllMessages() => _messages.Values.ToList();
@@ -71,9 +70,9 @@ internal sealed class SchemaMapper
     /// </remarks>
     public IReadOnlyList<(string Where, string Why)> NullabilityLosses => _nullabilityLosses;
 
-    public SchemaMapper(OpenApiDocument document, CancellationToken ct)
+    public SchemaMapper(IReadOnlyDictionary<string, OpenApiSchema> componentSchemas, CancellationToken ct)
     {
-        _document = document;
+        _componentSchemas = componentSchemas;
         _ct = ct;
     }
 
@@ -148,9 +147,8 @@ internal sealed class SchemaMapper
             {
                 string rawName;
                 long? rawNum = null;
-                if (anyVal is OpenApiInteger oi) { rawNum = oi.Value; rawName = Invariant(oi.Value); }
-                else if (anyVal is OpenApiLong ol) { rawNum = ol.Value; rawName = Invariant(ol.Value); }
-                else if (anyVal is OpenApiString os) { rawName = os.Value; }
+                if (anyVal.Number is { } declaredNumber) { rawNum = declaredNumber; rawName = Invariant(declaredNumber); }
+                else if (anyVal.Text is { } declaredText) { rawName = declaredText; }
                 else { rawName = "VALUE_" + number; }
 
                 var clean = SanitizeEnumName(rawName, number);
@@ -193,7 +191,7 @@ internal sealed class SchemaMapper
         // allOf with exactly one $ref and nothing else -> alias to that type
         if (schema.AllOf is { Count: 1 }
             && schema.AllOf[0].Reference is not null
-            && schema.Properties.Count == 0
+            && schema.Properties is not { Count: > 0 }
             && schema.Type is null)
         {
             _messages[key] = new MessageModel(key, ImmutableArray<FieldModel>.Empty, isRequest, isResponse);
@@ -248,6 +246,7 @@ internal sealed class SchemaMapper
     private static void MergeCompositionFields(SchemaMapper owner, List<FieldModel> fields, OpenApiSchema schema, ref int fieldNo)
     {
         var choices = schema.OneOf is { Count: > 0 } ? schema.OneOf : schema.AnyOf;
+        if (choices is not { Count: > 0 }) return;
         if (choices.Count == 1)
         {
             MergeSchemaFields(owner, fields, choices[0], ref fieldNo);
@@ -268,19 +267,24 @@ internal sealed class SchemaMapper
     /// <summary>
     /// Maps an OpenAPI path/query/header parameter to a request <see cref="FieldModel"/>.
     /// </summary>
+    /// <remarks>
+    /// The caller projects the parameter's schema, so the mapping does not have to know which reader produced
+    /// it: a parameter is a name and a schema, and that is everything this needs.
+    /// </remarks>
     public static (bool IsPagination, FieldModel? Field) MapParameter(
         SchemaMapper owner,
-        OpenApiParameter parameter,
+        string name,
+        OpenApiSchema? schema,
         OpenApiWorkItem item,
         ref int index)
     {
-        if (parameter.Schema is null) return (false, null);
-        var field = MapProperty(owner, parameter.Name, parameter.Schema, ref index);
+        if (schema is null) return (false, null);
+        var field = MapProperty(owner, name, schema, ref index);
         var isPage = item.DetectPagination
-            && (string.Equals(parameter.Name, item.PaginationPageParameter, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parameter.Name, item.PaginationLimitParameter, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parameter.Name, item.PaginationCursorParameter, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(parameter.Name, item.PaginationNextPageTokenParameter, StringComparison.OrdinalIgnoreCase));
+            && (string.Equals(name, item.PaginationPageParameter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, item.PaginationLimitParameter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, item.PaginationCursorParameter, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, item.PaginationNextPageTokenParameter, StringComparison.OrdinalIgnoreCase));
         return (isPage, field);
     }
 
@@ -611,7 +615,7 @@ internal sealed class SchemaMapper
             return false;
         }
 
-        return marker is not OpenApiBoolean flag || flag.Value;
+        return marker.Boolean is not { } flag || flag;
     }
 
     private static FieldModel? MapScalarField(string name, OpenApiSchema schema, ref int fieldNo)
@@ -661,7 +665,7 @@ internal sealed class SchemaMapper
 
     internal static string SanitizePascal(string? input)
     {
-        if (string.IsNullOrWhiteSpace(input)) return "Field";
+        if (input is null || string.IsNullOrWhiteSpace(input)) return "Field";
         var chars = new System.Collections.Generic.List<char>(input.Length);
         var upper = true;
         foreach (var c in input)

@@ -18,31 +18,32 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class NullabilityPresenceTests
 {
+    /// <summary>The part of the contract every case shares; <c>properties</c> continues it.</summary>
+    private static readonly string[] SpecHeader =
+    [
+        "openapi: 3.0.3",
+        "info: { title: Things, version: 1.0.0 }",
+        "paths:",
+        "  /things:",
+        "    get:",
+        "      operationId: GetThing",
+        "      responses:",
+        "        '200':",
+        "          description: ok",
+        "          content:",
+        "            application/json:",
+        "              schema: { $ref: '#/components/schemas/Thing' }",
+        "components:",
+        "  schemas:",
+        "    Thing:",
+        "      type: object",
+        "      properties:",
+    ];
+
     /// <summary>A contract with one schema, whose properties the caller spells.</summary>
     /// <param name="properties">The YAML properties of <c>Thing</c>, already indented.</param>
     /// <returns>The specification.</returns>
-    private static string Spec(params string[] properties) => string.Join(
-        '\n',
-        new[]
-        {
-            "openapi: 3.0.3",
-            "info: { title: Things, version: 1.0.0 }",
-            "paths:",
-            "  /things:",
-            "    get:",
-            "      operationId: GetThing",
-            "      responses:",
-            "        '200':",
-            "          description: ok",
-            "          content:",
-            "            application/json:",
-            "              schema: { $ref: '#/components/schemas/Thing' }",
-            "components:",
-            "  schemas:",
-            "    Thing:",
-            "      type: object",
-            "      properties:",
-        }.Concat(properties));
+    private static string Spec(params string[] properties) => string.Join('\n', SpecHeader.Concat(properties));
 
     [Fact]
     public void A_Nullable_Scalar_Becomes_An_Optional_Field_With_Presence_Members()
