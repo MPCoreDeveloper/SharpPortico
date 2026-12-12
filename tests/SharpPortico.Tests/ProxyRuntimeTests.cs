@@ -19,6 +19,15 @@ namespace SharpPortico.Tests;
 /// </summary>
 public class ProxyRuntimeTests
 {
+    /// <summary>A cache key in the shape the generated proxy builds: service, RPC, argument.</summary>
+    private const string CacheKey = "petstore/GetPet/abc";
+
+    /// <summary>The header the outbound key is configured for.</summary>
+    private const string ApiKeyHeader = "X-Api-Key";
+
+    /// <summary>The metadata key that asks the proxy to bypass its cache.</summary>
+    private const string BypassMetadataKey = "x-portico-bypass-cache";
+
     /// <summary>A ULID from the format's own documentation, whose first ten characters are its timestamp.</summary>
     private const string KnownUlid = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
 
@@ -31,9 +40,9 @@ public class ProxyRuntimeTests
         using var memory = new MemoryCache(new MemoryCacheOptions());
         var cache = new MemoryProxyCache(memory);
 
-        cache.Set("petstore/GetPet/abc", [1, 2, 3], TimeSpan.FromMinutes(5));
+        cache.Set(CacheKey, [1, 2, 3], TimeSpan.FromMinutes(5));
 
-        Assert.Equal(new byte[] { 1, 2, 3 }, cache.Get("petstore/GetPet/abc"));
+        Assert.Equal(new byte[] { 1, 2, 3 }, cache.Get(CacheKey));
     }
 
     [Fact]
@@ -49,9 +58,9 @@ public class ProxyRuntimeTests
     {
         var cache = NullProxyCache.Instance;
 
-        cache.Set("petstore/GetPet/abc", [1, 2, 3], TimeSpan.FromMinutes(5));
+        cache.Set(CacheKey, [1, 2, 3], TimeSpan.FromMinutes(5));
 
-        Assert.Null(cache.Get("petstore/GetPet/abc"));
+        Assert.Null(cache.Get(CacheKey));
     }
 
     [Theory]
@@ -116,10 +125,10 @@ public class ProxyRuntimeTests
     {
         var empty = new DelegateKeyProvider(_ => null);
         var blank = new DelegateKeyProvider(_ => "  ");
-        var real = new DelegateKeyProvider(name => name == "X-Api-Key" ? "secret" : null);
+        var real = new DelegateKeyProvider(name => name == ApiKeyHeader ? "secret" : null);
 
-        Assert.Equal("secret", new CompositeKeyProvider(empty, blank, real).GetApiKey("X-Api-Key"));
-        Assert.Null(new CompositeKeyProvider(empty, blank).GetApiKey("X-Api-Key"));
+        Assert.Equal("secret", new CompositeKeyProvider(empty, blank, real).GetApiKey(ApiKeyHeader));
+        Assert.Null(new CompositeKeyProvider(empty, blank).GetApiKey(ApiKeyHeader));
     }
 
     [Fact]
@@ -144,7 +153,7 @@ public class ProxyRuntimeTests
     {
         var provider = new ConfigurationKeyProvider(new StubConfiguration([]));
 
-        Assert.Null(provider.GetApiKey("X-Api-Key"));
+        Assert.Null(provider.GetApiKey(ApiKeyHeader));
     }
 
     [Fact]
@@ -212,14 +221,18 @@ public class ProxyRuntimeTests
     {
         var metadata = new Metadata { { "X-Portico-Bypass-Cache", "true" } };
 
-        Assert.NotNull(ProxyContext.ParseBypass(metadata, "x-portico-bypass-cache"));
+        Assert.NotNull(ProxyContext.ParseBypass(metadata, BypassMetadataKey));
         Assert.Null(ProxyContext.ParseBypass(metadata, "another-key"));
-        Assert.Null(ProxyContext.ParseBypass(new Metadata { { "x-portico-bypass-cache", "false" } },
-            "x-portico-bypass-cache"));
-        Assert.Null(ProxyContext.ParseBypass([], "x-portico-bypass-cache"));
+        Assert.Null(ProxyContext.ParseBypass(new Metadata { { BypassMetadataKey, "false" } },
+            BypassMetadataKey));
+        Assert.Null(ProxyContext.ParseBypass([], BypassMetadataKey));
     }
 
     /// <summary>The two configuration paths <see cref="ConfigurationKeyProvider"/> reads, and nothing else.</summary>
+    // S2325 and S1172 are suppressed for this stub rather than project-wide: the members that follow exist to
+    // satisfy IConfiguration, so none of them can be static, and the ones that only throw take a parameter they
+    // cannot use. Every other finding in this file is still reported.
+#pragma warning disable S2325, S1172
     private sealed class StubConfiguration(Dictionary<string, string?> values) : IConfiguration
     {
         public string? this[string key]
@@ -234,8 +247,12 @@ public class ProxyRuntimeTests
 
         public IConfigurationSection GetSection(string key) => throw new NotSupportedException();
     }
+#pragma warning restore S2325, S1172
 
     /// <summary>Captures the formatted text of each log call, which is what a log sink would parse.</summary>
+    // The same two rules and the same reason: ILogger<T>'s members cannot be static, and the level and event id
+    // a test logger is handed are not part of the line it captures.
+#pragma warning disable S2325, S1172
     private sealed class CapturingLogger<T>(bool enabled = true) : ILogger<T>
     {
         public List<string> Messages { get; } = [];
@@ -247,4 +264,5 @@ public class ProxyRuntimeTests
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
+#pragma warning restore S2325, S1172
 }

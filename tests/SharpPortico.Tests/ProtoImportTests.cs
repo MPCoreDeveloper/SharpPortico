@@ -10,11 +10,14 @@ namespace SharpPortico.Tests;
 /// </summary>
 public class ProtoImportTests
 {
+    /// <summary>The service every document in this file declares.</summary>
+    private const string ServiceName = "FreeFormService";
+
     /// <summary>A free-form object property maps to google.protobuf.Struct, and the descriptor imports it.</summary>
     [Fact]
     public void A_Free_Form_Object_Brings_In_The_Struct_Import()
     {
-        var proto = GeneratorTestDriver.Proto(Spec("payload: { type: object, additionalProperties: true }"), serviceName: "FreeFormService");
+        var proto = GeneratorTestDriver.Proto(Spec("payload: { type: object, additionalProperties: true }"), serviceName: ServiceName);
 
         Assert.Contains("google.protobuf.Struct", proto, StringComparison.Ordinal);
         Assert.Contains("import \"google/protobuf/struct.proto\";", proto, StringComparison.Ordinal);
@@ -36,7 +39,7 @@ public class ProtoImportTests
     [Fact]
     public void The_Import_Precedes_Every_Definition()
     {
-        var proto = GeneratorTestDriver.Proto(Spec("payload: { type: object, additionalProperties: true }"), serviceName: "FreeFormService");
+        var proto = GeneratorTestDriver.Proto(Spec("payload: { type: object, additionalProperties: true }"), serviceName: ServiceName);
 
         var package = proto.IndexOf("package ", StringComparison.Ordinal);
         var import = proto.IndexOf("import \"google/protobuf/struct.proto\";", StringComparison.Ordinal);
@@ -54,7 +57,7 @@ public class ProtoImportTests
     [Fact]
     public void A_Free_Form_Object_Still_Produces_Code_That_Compiles()
     {
-        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: "FreeFormService");
+        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: ServiceName);
 
         Assert.Empty(result.Diagnostics);
         Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values));
@@ -76,7 +79,7 @@ public class ProtoImportTests
                 "        peers:\n" +
                 "          type: array\n" +
                 "          items: { $ref: '#/components/schemas/Thing' }"),
-            serviceName: "FreeFormService");
+            serviceName: ServiceName);
 
         Assert.Empty(result.Diagnostics);
         Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values));
@@ -84,22 +87,22 @@ public class ProtoImportTests
 
     private static string Spec(string properties) => string.Join(
         '\n',
-        "openapi: 3.0.3",
+        SpecLines.OpenApi30,
         "info: { title: FreeForm, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Paths,
         "  /things:",
-        "    get:",
+        SpecLines.Get,
         "      operationId: ListThings",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Thing' }",
-        "components:",
-        "  schemas:",
+        SpecLines.Components,
+        SpecLines.Schemas,
         "    Thing:",
-        "      type: object",
-        "      properties:",
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        " + properties);
 }

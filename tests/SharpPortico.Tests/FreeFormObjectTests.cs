@@ -21,11 +21,14 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class FreeFormObjectTests
 {
+    /// <summary>The service every document in this file declares.</summary>
+    private const string ServiceName = "FreeFormService";
+
     /// <summary>A free-form object property becomes a Struct, not a placeholder message.</summary>
     [Fact]
     public void A_Free_Form_Object_Maps_To_Struct()
     {
-        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: "FreeFormService");
+        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: ServiceName);
         var thing = ClassBody(result.GeneratedSource, "Thing");
 
         Assert.Contains("global::Google.Protobuf.WellKnownTypes.Struct", thing, StringComparison.Ordinal);
@@ -38,7 +41,7 @@ public class FreeFormObjectTests
     {
         var result = GeneratorTestDriver.Run(
             Spec("payloads:\n          type: array\n          items: { type: object, additionalProperties: true }"),
-            serviceName: "FreeFormService");
+            serviceName: ServiceName);
 
         // The declaration, not just the type name: a double-wrapped RepeatedField<RepeatedField<...>> also
         // contains the type name, and it is not what a consumer can use.
@@ -59,7 +62,7 @@ public class FreeFormObjectTests
     [Fact]
     public void The_Descriptor_Names_And_Imports_The_Well_Known_Type()
     {
-        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: "FreeFormService");
+        var result = GeneratorTestDriver.Run(Spec("payload: { type: object, additionalProperties: true }"), serviceName: ServiceName);
 
         // The descriptor travels as one escaped C# constant; the type name and its import are what this asserts.
         var descriptor = result.Sources.First(pair => pair.Key.EndsWith(".proto.cs", StringComparison.Ordinal)).Value;
@@ -74,7 +77,7 @@ public class FreeFormObjectTests
     {
         var result = GeneratorTestDriver.Run(
             ResponseSpec("{ type: object, additionalProperties: true }"),
-            serviceName: "FreeFormService");
+            serviceName: ServiceName);
         var answer = ClassBody(result.GeneratedSource, "GetThingsResponse");
 
         Assert.Contains(
@@ -96,7 +99,7 @@ public class FreeFormObjectTests
     [Fact]
     public void A_Response_That_Declares_No_Object_Maps_To_Struct()
     {
-        var proto = GeneratorTestDriver.Proto(ResponseSpec("{}"), serviceName: "FreeFormService");
+        var proto = GeneratorTestDriver.Proto(ResponseSpec("{}"), serviceName: ServiceName);
 
         Assert.Contains("google.protobuf.Struct data = 1;", proto, StringComparison.Ordinal);
         Assert.Contains("import \"google/protobuf/struct.proto\";", proto, StringComparison.Ordinal);
@@ -113,7 +116,7 @@ public class FreeFormObjectTests
     {
         var result = GeneratorTestDriver.Run(
             ResponseSpec("{ type: array, items: { type: object, additionalProperties: true } }"),
-            serviceName: "FreeFormService");
+            serviceName: ServiceName);
 
         Assert.Contains(
             "public global::Google.Protobuf.Collections.RepeatedField<global::Google.Protobuf.WellKnownTypes.Struct> Items { get; } = new();",
@@ -127,7 +130,7 @@ public class FreeFormObjectTests
     {
         var result = GeneratorTestDriver.Run(
             BodySpec("{ type: object, additionalProperties: true }"),
-            serviceName: "FreeFormService");
+            serviceName: ServiceName);
         var sent = ClassBody(result.GeneratedSource, "SendThingsRequest");
 
         Assert.Contains(
@@ -154,23 +157,23 @@ public class FreeFormObjectTests
 
     private static string Spec(string properties) => string.Join(
         '\n',
-        "openapi: 3.0.3",
+        SpecLines.OpenApi30,
         "info: { title: FreeForm, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Paths,
         "  /things:",
-        "    get:",
+        SpecLines.Get,
         "      operationId: ListThings",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Thing' }",
-        "components:",
-        "  schemas:",
+        SpecLines.Components,
+        SpecLines.Schemas,
         "    Thing:",
-        "      type: object",
-        "      properties:",
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        " + properties);
 
     /// <summary>A one-operation specification: a GET that answers what the response schema says.</summary>
@@ -178,17 +181,17 @@ public class FreeFormObjectTests
     /// <returns>The specification.</returns>
     private static string ResponseSpec(string responseSchema) => string.Join(
         '\n',
-        "openapi: 3.0.3",
+        SpecLines.OpenApi30,
         "info: { title: FreeForm, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Paths,
         "  /things:",
-        "    get:",
+        SpecLines.Get,
         "      operationId: GetThings",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: " + responseSchema);
 
     /// <summary>A one-operation specification: a POST that sends what the body schema says.</summary>
@@ -196,27 +199,27 @@ public class FreeFormObjectTests
     /// <returns>The specification.</returns>
     private static string BodySpec(string bodySchema) => string.Join(
         '\n',
-        "openapi: 3.0.3",
+        SpecLines.OpenApi30,
         "info: { title: FreeForm, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Paths,
         "  /things:",
-        "    post:",
+        SpecLines.Post,
         "      operationId: SendThings",
-        "      requestBody:",
-        "        required: true",
-        "        content:",
-        "          application/json:",
+        SpecLines.RequestBody,
+        SpecLines.RequiredBody,
+        SpecLines.BodyContent,
+        SpecLines.JsonBody,
         "            schema: " + bodySchema,
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Thing' }",
-        "components:",
-        "  schemas:",
+        SpecLines.Components,
+        SpecLines.Schemas,
         "    Thing:",
-        "      type: object",
-        "      properties:",
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        name: { type: string }");
 }

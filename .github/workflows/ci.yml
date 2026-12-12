@@ -45,7 +45,14 @@ jobs:
           dotnet build SharpPortico.slnx -c Release --no-restore 2>&1 | tee build.log
 
       # SonarAnalyzer.CSharp is the analyzer the SonarCloud project applies, so a finding it raises is the same
-      # finding. A warning fails nothing on its own, which is why this step exists - but the log is not the whole
+      # finding. It is the same *analyzer*, not the same *rule set*: the rules the SonarCloud quality profile
+      # enables but the package ships disabled are invisible here - measured, not assumed: `S1192`, `S1075`,
+      # `S2325` and `S1172` enabled in tests/.editorconfig produced no diagnostic from `dotnet format analyzers`,
+      # while SonarCloud reported 74 of them. A clean run of this step is therefore a floor, not the whole gate;
+      # those findings are cleared against the API's issue list, and this step keeps them from coming back where
+      # it can see them.
+      #
+      # A warning fails nothing on its own, which is why this step exists - but the log is not the whole
       # story: `dotnet build` prints warnings and prints *nothing* for a diagnostic at info severity, and that is
       # where the code-style and platform rules live. Measured, not assumed: a planted `Regex.IsMatch(s, "SP\d{4}")`
       # produces `SYSLIB1045 info` in the report below and no line at all in the build log, so the previous

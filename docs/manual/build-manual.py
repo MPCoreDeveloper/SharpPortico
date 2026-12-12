@@ -189,7 +189,7 @@ def uniquify_heading_ids(body_html: str, used: set[str]) -> str:
     def replace(match: re.Match[str]) -> str:
         level, attributes = match.group(1), match.group(2)
         id_match = re.search(r'\bid="([^"]*)"', attributes)
-        base = id_match.group(1) if id_match else f"section"
+        base = id_match.group(1) if id_match else "section"
         candidate = base
         suffix = 1
         while candidate in used:
@@ -345,24 +345,25 @@ def body_start(pdf: Path) -> int:
     return 1
 
 
+def heading_page(pages: list[str], wanted: str, cursor: int) -> int | None:
+    """The first page at or after `cursor` that carries `wanted`, as a line and then - a heading broken over
+    two lines - as part of the page's text."""
+    for index in range(cursor, len(pages)):
+        if wanted and wanted in pages[index].splitlines():
+            return index
+    for index in range(cursor, len(pages)):
+        if wanted and wanted in pages[index]:
+            return index
+    return None
+
+
 def locate_pages(pdf: Path, headings, start: int = 0) -> tuple[dict[str, int], int]:
     """Find the page each heading starts on, by reading the produced PDF's text."""
-    reader = PdfReader(str(pdf))
-    pages = [normalise(page.extract_text() or "") for page in reader.pages]
+    pages = [normalise(page.extract_text() or "") for page in PdfReader(str(pdf)).pages]
     hits: dict[str, int] = {}
     cursor = start
     for _level, title, anchor in headings:
-        wanted = normalise(title)
-        found = None
-        for index in range(cursor, len(pages)):
-            if wanted and wanted in pages[index].splitlines():
-                found = index
-                break
-        if found is None:                      # a heading broken over two lines
-            for index in range(cursor, len(pages)):
-                if wanted and wanted in pages[index]:
-                    found = index
-                    break
+        found = heading_page(pages, normalise(title), cursor)
         if found is None:
             hits[anchor] = cursor + 1          # keep the order and move on
         else:

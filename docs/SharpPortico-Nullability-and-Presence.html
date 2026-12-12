@@ -32,7 +32,9 @@
   .cover .brandrow{display:flex; align-items:center; gap:11px; margin-bottom:16px}
   .mark{
     width:32px;height:32px;border-radius:9px;flex:0 0 32px;
-    background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3);
+    /* A solid fill rather than a translucent wash: white text on rgba() over the cover's gradient is text on a
+       background nothing can resolve, and the contrast check reads that as white on white. */
+    background:#16324e; border:1px solid rgba(255,255,255,.3);
     display:flex;align-items:center;justify-content:center;
     font:600 12.5px/1 var(--mono); letter-spacing:.5px; color:#fff;
   }
@@ -40,7 +42,7 @@
   .brandtxt b{display:block; font-size:10.4pt; letter-spacing:.02em; text-transform:none; color:#fff; font-weight:600}
   .cover h1{margin:0 0 8px; font-size:25pt; line-height:1.14; font-weight:650; letter-spacing:-.015em;}
   .cover .sub{margin:0; font-size:10.8pt; line-height:1.5; color:#d5e4ee; max-width:150mm}
-  .cover .sub code{background:rgba(255,255,255,.13); border-color:rgba(255,255,255,.22); color:#fff}
+  .cover .sub code{background:#16324e; border-color:rgba(255,255,255,.22); color:#fff}
   .metagrid{
     display:grid; grid-template-columns:repeat(3,1fr); gap:9px 14px;
     margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.22);

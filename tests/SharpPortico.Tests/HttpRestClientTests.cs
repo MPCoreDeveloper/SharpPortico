@@ -20,11 +20,23 @@ namespace SharpPortico.Tests;
 /// </summary>
 public class HttpRestClientTests
 {
+    /// <summary>The legacy service the client is pointed at; every assembled URI is asserted against it.</summary>
+    private const string LegacyAddress = "https://legacy.example";
+
+    /// <summary>The same address with the trailing slash a host may configure, which the client has to trim.</summary>
+    private const string LegacyAddressWithSlash = "https://legacy.example/";
+
+    /// <summary>The path a collection of pets lives under.</summary>
+    private const string PetsPath = "/pets";
+
+    /// <summary>The media type every JSON body in this file travels as.</summary>
+    private const string JsonMediaType = "application/json";
+
     [Fact]
     public void Path_And_Query_Parameters_Reach_The_Uri()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
 
         client.Send(new RestRequest(
             "GET",
@@ -41,7 +53,7 @@ public class HttpRestClientTests
     public void A_Path_Parameter_Is_Escaped_Once()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
 
         client.Send(new RestRequest(
             "GET",
@@ -59,22 +71,22 @@ public class HttpRestClientTests
     public void A_Base_Url_With_A_Trailing_Slash_Does_Not_Double_It()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example/");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddressWithSlash);
 
-        client.Send(new RestRequest("GET", "/pets", NoParameters(), NoParameters(), NoParameters(), Body: null));
+        client.Send(new RestRequest("GET", PetsPath, NoParameters(), NoParameters(), NoParameters(), Body: null));
 
-        Assert.Equal("https://legacy.example/pets", handler.Uri?.AbsoluteUri);
+        Assert.Equal(LegacyAddress + PetsPath, handler.Uri?.AbsoluteUri);
     }
 
     [Fact]
     public void A_Header_Reaches_The_Outgoing_Request()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
 
         client.Send(new RestRequest(
             "GET",
-            "/pets",
+            PetsPath,
             NoParameters(),
             NoParameters(),
             new Dictionary<string, string> { ["X-Api-Key"] = "secret" },
@@ -87,42 +99,42 @@ public class HttpRestClientTests
     public void A_Body_Is_Sent_With_Its_Content_Type()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
         byte[] payload = [123, 125]; // the two bytes of an empty JSON object
 
         client.Send(new RestRequest(
-            "POST", "/pets", NoParameters(), NoParameters(), NoParameters(), payload, "application/json"));
+            "POST", PetsPath, NoParameters(), NoParameters(), NoParameters(), payload, JsonMediaType));
 
         Assert.Equal(payload, handler.Body);
-        Assert.Equal("application/json", handler.RequestContentType);
+        Assert.Equal(JsonMediaType, handler.RequestContentType);
     }
 
     [Fact]
     public void A_Body_Is_Sent_Gzip_Compressed_When_The_Host_Asks_For_It()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example", compressRequests: true);
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress, compressRequests: true);
         byte[] payload = Encoding.UTF8.GetBytes("{\"name\":\"Rex\",\"age\":3}");
 
         client.Send(new RestRequest(
-            "POST", "/pets", NoParameters(), NoParameters(), NoParameters(), payload, "application/json"));
+            "POST", PetsPath, NoParameters(), NoParameters(), NoParameters(), payload, JsonMediaType));
 
         // The bytes on the wire are the encoding the header names, and what the server decodes is the payload:
         // a gzip flag that produced a body the legacy service cannot read would be worse than no flag at all.
         Assert.Equal("gzip", handler.RequestContentEncoding);
         Assert.Equal(payload, Gunzip(handler.Body));
-        Assert.Equal("application/json", handler.RequestContentType);
+        Assert.Equal(JsonMediaType, handler.RequestContentType);
     }
 
     [Fact]
     public void A_Body_Is_Not_Compressed_Unless_The_Host_Asks_For_It()
     {
         var handler = new RecordingHandler("{}");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
         byte[] payload = Encoding.UTF8.GetBytes("{\"name\":\"Rex\"}");
 
         client.Send(new RestRequest(
-            "POST", "/pets", NoParameters(), NoParameters(), NoParameters(), payload));
+            "POST", PetsPath, NoParameters(), NoParameters(), NoParameters(), payload));
 
         // Compression is a property of the endpoint the proxy talks to, so it is never assumed.
         Assert.Null(handler.RequestContentEncoding);
@@ -133,10 +145,10 @@ public class HttpRestClientTests
     public void The_Response_Carries_The_Status_The_Bytes_And_The_Media_Type()
     {
         var handler = new RecordingHandler("{\"id\":1}", HttpStatusCode.Created, "application/problem+json");
-        var client = new HttpRestClient(new HttpClient(handler), "https://legacy.example");
+        var client = new HttpRestClient(new HttpClient(handler), LegacyAddress);
 
         var response = client.Send(
-            new RestRequest("POST", "/pets", NoParameters(), NoParameters(), NoParameters(), Body: null));
+            new RestRequest("POST", PetsPath, NoParameters(), NoParameters(), NoParameters(), Body: null));
 
         Assert.Equal(201, response.StatusCode);
         Assert.Equal("{\"id\":1}", Encoding.UTF8.GetString(response.Body));
@@ -157,7 +169,7 @@ public class HttpRestClientTests
 
     /// <summary>Records what the client actually put on the wire, then answers with a canned response.</summary>
     private sealed class RecordingHandler(string content, HttpStatusCode status = HttpStatusCode.OK,
-        string contentType = "application/json") : HttpMessageHandler
+        string contentType = JsonMediaType) : HttpMessageHandler
     {
         public Uri? Uri { get; private set; }
 

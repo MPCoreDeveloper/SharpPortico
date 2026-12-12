@@ -32,7 +32,19 @@ jobs:
     name: Pack & Publish to NuGet.org
     runs-on: ubuntu-latest
     # A CI run that failed publishes nothing; a manual dispatch skips the condition entirely.
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    #
+    # The two `head_repository` clauses are the security boundary, not a formality. `workflow_run` also fires for
+    # the CI of a fork's pull request, and this job carries `id-token: write` - so checking out that run's
+    # `head_sha` would execute a commit this repository did not write and then mint a nuget.org key for it. That
+    # is the pattern Sonar's S7631 names ("forked repository code should not be checked out in privileged
+    # workflow contexts"), and the guard is the fix: a run whose head is a fork, or is not this repository, never
+    # reaches the checkout below. `fork == false` is the flag that remediation is written against; the full-name
+    # comparison is the stricter claim this workflow relies on, because a fork can share an owner.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.fork == false &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
 
     steps:
       - name: Checkout

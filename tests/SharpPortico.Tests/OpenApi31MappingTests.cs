@@ -16,31 +16,40 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class OpenApi31MappingTests
 {
+    /// <summary>The service every document in this file generates.</summary>
+    private const string ServiceName = "PetService";
+
+    /// <summary>The id of the note that says the document was rewritten.</summary>
+    private const string DowngradeDiagnostic = "SP1002";
+
+    /// <summary>The id of the note that says what a mapping did not carry over.</summary>
+    private const string LossDiagnostic = "SP1003";
+
     private static string Spec(string properties) => Spec("3.1.0", properties);
 
     private static string Spec(string version, string properties) => Lines(
         "openapi: " + version,
-        "info: { title: Pets, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Info,
+        SpecLines.Paths,
         "  /pets:",
-        "    post:",
+        SpecLines.Post,
         "      operationId: CreatePet",
-        "      requestBody:",
-        "        required: true",
-        "        content:",
-        "          application/json:",
-        "            schema: { $ref: '#/components/schemas/Pet' }",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.RequestBody,
+        SpecLines.RequiredBody,
+        SpecLines.BodyContent,
+        SpecLines.JsonBody,
+        SpecLines.PetBodySchema,
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Pet' }",
-        "components:",
-        "  schemas:",
-        "    Pet:",
-        "      type: object",
-        "      properties:",
+        SpecLines.Components,
+        SpecLines.Schemas,
+        SpecLines.Pet,
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        " + properties);
 
     private static string Lines(params string[] lines) => string.Join('\n', lines);
@@ -49,13 +58,13 @@ public class OpenApi31MappingTests
     /// <param name="properties">The property to map, at the indentation it would have in a document.</param>
     /// <returns>The .proto text.</returns>
     private static string Proto(string properties)
-        => GeneratorTestDriver.Proto(Spec(properties), serviceName: "PetService");
+        => GeneratorTestDriver.Proto(Spec(properties), serviceName: ServiceName);
 
     /// <summary>The pipeline's result for one property declaration.</summary>
     /// <param name="properties">The property to map, at the indentation it would have in a document.</param>
     /// <returns>The result.</returns>
     private static GeneratorTestDriver.RunResult Run(string properties)
-        => GeneratorTestDriver.Run(Spec(properties), serviceName: "PetService");
+        => GeneratorTestDriver.Run(Spec(properties), serviceName: ServiceName);
 
     /// <summary>The diagnostics of one identifier, which each test here reads by what it says.</summary>
     /// <param name="id">The diagnostic identifier.</param>
@@ -68,7 +77,7 @@ public class OpenApi31MappingTests
     /// <param name="result">The run to read.</param>
     /// <returns>The rendered diagnostic.</returns>
     private static string Loss(GeneratorTestDriver.RunResult result)
-        => Diagnostics("SP1003", result).Single();
+        => Diagnostics(LossDiagnostic, result).Single();
 
     /// <summary>A declaration as the descriptor writes one: the name, then its body below it.</summary>
     /// <param name="name">The message a test looks for.</param>
@@ -86,10 +95,10 @@ public class OpenApi31MappingTests
         var result = Run(properties);
 
         Assert.Contains("optional string name = ", Proto(properties), StringComparison.Ordinal);
-        Assert.Single(Diagnostics("SP1002", result));
+        Assert.Single(Diagnostics(DowngradeDiagnostic, result));
 
         // A nullable string is an optional string: protobuf has the presence 3.1 asked for, so nothing is lost.
-        Assert.Empty(Diagnostics("SP1003", result));
+        Assert.Empty(Diagnostics(LossDiagnostic, result));
     }
 
     /// <summary>
@@ -103,7 +112,7 @@ public class OpenApi31MappingTests
         var result = Run(properties);
 
         Assert.Contains("optional string name = ", Proto(properties), StringComparison.Ordinal);
-        Assert.Empty(Diagnostics("SP1003", result));
+        Assert.Empty(Diagnostics(LossDiagnostic, result));
     }
 
     /// <summary>A union of several types is the JSON value protobuf has a type for.</summary>
@@ -112,7 +121,7 @@ public class OpenApi31MappingTests
     {
         const string properties = "payload: { type: [object, array] }";
         var result = Run(properties);
-        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: "PetService");
+        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: ServiceName);
 
         Assert.Contains("google.protobuf.Value payload = ", proto, StringComparison.Ordinal);
 
@@ -156,10 +165,10 @@ public class OpenApi31MappingTests
             "          type: array\n" +
             "          prefixItems:\n" +
             "            - { type: string }\n" +
-            "            - { type: integer }";
+            SpecLines.IntegerItem;
 
         var result = Run(properties);
-        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: "PetService");
+        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: ServiceName);
 
         Assert.Contains("repeated google.protobuf.Value bounds = ", proto, StringComparison.Ordinal);
         Assert.Contains("import \"google/protobuf/struct.proto\";", proto, StringComparison.Ordinal);
@@ -178,7 +187,7 @@ public class OpenApi31MappingTests
             "          type: array\n" +
             "          prefixItems:\n" +
             "            - { type: integer }\n" +
-            "            - { type: integer }";
+            SpecLines.IntegerItem;
 
         var proto = Proto(properties);
 
@@ -212,7 +221,7 @@ public class OpenApi31MappingTests
         Assert.Contains("Pet = 0", result.GeneratedSource, StringComparison.Ordinal);
 
         // The enumeration says exactly what the constant said, so there is no loss to report.
-        Assert.Empty(Diagnostics("SP1003", result));
+        Assert.Empty(Diagnostics(LossDiagnostic, result));
     }
 
     /// <summary>A base64 string is the bytes it encodes, which protobuf has a type for.</summary>
@@ -223,7 +232,7 @@ public class OpenApi31MappingTests
         var result = Run(properties);
 
         Assert.Contains("bytes blob = ", Proto(properties), StringComparison.Ordinal);
-        Assert.Empty(Diagnostics("SP1003", result));
+        Assert.Empty(Diagnostics(LossDiagnostic, result));
     }
 
     /// <summary>An encoding the mapping has no equivalent for leaves the field as the string it is, and says so.</summary>
@@ -232,7 +241,7 @@ public class OpenApi31MappingTests
     {
         const string properties = "body: { type: string, contentEncoding: gzip }";
         var result = Run(properties);
-        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: "PetService");
+        var proto = GeneratorTestDriver.Proto(Spec(properties), serviceName: ServiceName);
 
         Assert.Contains("string body = ", proto, StringComparison.Ordinal);
 
@@ -252,7 +261,7 @@ public class OpenApi31MappingTests
         var result = Run(properties);
 
         Assert.Contains("int32 age = ", Proto(properties), StringComparison.Ordinal);
-        Assert.Contains("a numeric exclusive bound", Diagnostics("SP1002", result).Single(), StringComparison.Ordinal);
+        Assert.Contains("a numeric exclusive bound", Diagnostics(DowngradeDiagnostic, result).Single(), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -264,22 +273,22 @@ public class OpenApi31MappingTests
     {
         var spec = Lines(
             "openapi: 3.1.0",
-            "info: { title: Pets, version: 1.0.0 }",
-            "paths:",
+            SpecLines.Info,
+            SpecLines.Paths,
             "  /pets:",
-            "    get:",
+            SpecLines.Get,
             "      operationId: ListPets",
-            "      responses:",
-            "        '200':",
-            "          description: ok",
-            "          content:",
-            "            application/json:",
+            SpecLines.Responses,
+            SpecLines.OkResponse,
+            SpecLines.OkDescription,
+            SpecLines.ResponseContent,
+            SpecLines.JsonResponse,
             "              schema: { $ref: '#/components/schemas/Pet' }",
-            "components:",
-            "  schemas:",
-            "    Pet:",
-            "      type: object",
-            "      properties:",
+            SpecLines.Components,
+            SpecLines.Schemas,
+            SpecLines.Pet,
+            SpecLines.ObjectSchema,
+            SpecLines.Properties,
             "        tag: { $ref: '#/$defs/Tag' }",
             "$defs:",
             "  Tag:",
@@ -287,8 +296,8 @@ public class OpenApi31MappingTests
             "    properties:",
             "      label: { type: string }");
 
-        var result = GeneratorTestDriver.Run(spec, serviceName: "PetService");
-        var proto = GeneratorTestDriver.Proto(spec, serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(spec, serviceName: ServiceName);
+        var proto = GeneratorTestDriver.Proto(spec, serviceName: ServiceName);
 
         // The definition is declared as the message its reference names...
         Assert.Contains(Message("Tag"), proto, StringComparison.Ordinal);
@@ -297,7 +306,7 @@ public class OpenApi31MappingTests
         // ...and neither the definition nor the reference to it is left in the document.
         Assert.DoesNotContain("$defs", proto, StringComparison.Ordinal);
         Assert.DoesNotContain("$defs", result.GeneratedSource, StringComparison.Ordinal);
-        Assert.Empty(Diagnostics("SP1003", result));
+        Assert.Empty(Diagnostics(LossDiagnostic, result));
     }
 
     /// <summary>
@@ -309,27 +318,27 @@ public class OpenApi31MappingTests
     {
         var spec = Lines(
             "openapi: 3.1.0",
-            "info: { title: Pets, version: 1.0.0 }",
+            SpecLines.Info,
             "paths: {}",
             "webhooks:",
             "  petDeleted:",
-            "    post:",
+            SpecLines.Post,
             "      operationId: OnPetDeleted",
-            "      requestBody:",
-            "        required: true",
-            "        content:",
-            "          application/json:",
-            "            schema: { $ref: '#/components/schemas/Pet' }",
-            "      responses:",
+            SpecLines.RequestBody,
+            SpecLines.RequiredBody,
+            SpecLines.BodyContent,
+            SpecLines.JsonBody,
+            SpecLines.PetBodySchema,
+            SpecLines.Responses,
             "        '200': { description: ok }",
-            "components:",
-            "  schemas:",
-            "    Pet:",
-            "      type: object",
-            "      properties:",
+            SpecLines.Components,
+            SpecLines.Schemas,
+            SpecLines.Pet,
+            SpecLines.ObjectSchema,
+            SpecLines.Properties,
             "        id: { type: integer, format: int64 }");
 
-        var result = GeneratorTestDriver.Run(spec, serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(spec, serviceName: ServiceName);
 
         Assert.Contains("OnPetDeletedAsync", result.GeneratedSource, StringComparison.Ordinal);
 
@@ -353,10 +362,10 @@ public class OpenApi31MappingTests
             "{\"$ref\":\"#/components/schemas/Pet\"}}}}}}}},\"components\":{\"schemas\":{\"Pet\":{\"type\":\"object\"," +
             "\"properties\":{\"payload\":{\"type\":[\"object\",\"array\"]}}}}}}";
 
-        var result = GeneratorTestDriver.Run(spec, serviceName: "PetService");
-        var proto = GeneratorTestDriver.Proto(spec, serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(spec, serviceName: ServiceName);
+        var proto = GeneratorTestDriver.Proto(spec, serviceName: ServiceName);
 
-        Assert.Single(Diagnostics("SP1002", result));
+        Assert.Single(Diagnostics(DowngradeDiagnostic, result));
         Assert.Contains("google.protobuf.Value payload = ", proto, StringComparison.Ordinal);
         Assert.Contains("CreatePetAsync", result.GeneratedSource, StringComparison.Ordinal);
     }
@@ -367,7 +376,7 @@ public class OpenApi31MappingTests
     {
         var result = GeneratorTestDriver.Run(
             Spec("3.0.3", "payload: { type: object, additionalProperties: true }"),
-            serviceName: "PetService");
+            serviceName: ServiceName);
 
         Assert.Empty(result.Diagnostics);
     }
@@ -381,8 +390,8 @@ public class OpenApi31MappingTests
     {
         const string properties = "id: { type: integer, format: int64 }";
 
-        var declared31 = GeneratorTestDriver.Proto(Spec(properties), serviceName: "PetService");
-        var declared30 = GeneratorTestDriver.Proto(Spec("3.0.3", properties), serviceName: "PetService");
+        var declared31 = GeneratorTestDriver.Proto(Spec(properties), serviceName: ServiceName);
+        var declared30 = GeneratorTestDriver.Proto(Spec("3.0.3", properties), serviceName: ServiceName);
 
         Assert.Equal(declared30, declared31);
     }
@@ -392,8 +401,8 @@ public class OpenApi31MappingTests
     public void Every_31_Construct_Reaches_The_Model_As_Its_30_Equivalent()
     {
         var spec = EverythingSpec();
-        var result = GeneratorTestDriver.Run(spec, serviceName: "PetService");
-        var proto = GeneratorTestDriver.Proto(spec, serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(spec, serviceName: ServiceName);
+        var proto = GeneratorTestDriver.Proto(spec, serviceName: ServiceName);
         var source = result.GeneratedSource;
 
         // The types the constructs map to.
@@ -412,11 +421,11 @@ public class OpenApi31MappingTests
         Assert.Contains("OnPetDeletedAsync", source, StringComparison.Ordinal);
 
         // The rewrite says what it did...
-        Assert.Contains("webhooks", Diagnostics("SP1002", result).Single(), StringComparison.Ordinal);
+        Assert.Contains("webhooks", Diagnostics(DowngradeDiagnostic, result).Single(), StringComparison.Ordinal);
 
         // ...and what each mapping left behind, once per construct - and nothing for the constructs that lose
         // nothing: a nullable string, a constant, base64 bytes and a bound all map exactly.
-        var losses = Diagnostics("SP1003", result);
+        var losses = Diagnostics(LossDiagnostic, result);
         Assert.Contains(losses, d => d.Contains("jsonSchemaDialect", StringComparison.Ordinal));
         Assert.Contains(losses, d => d.Contains("the type array at components/schemas/Pet/properties/payload", StringComparison.Ordinal));
         Assert.Contains(losses, d => d.Contains("the tuple at components/schemas/Pet/properties/bounds", StringComparison.Ordinal));
@@ -434,7 +443,7 @@ public class OpenApi31MappingTests
     [Fact]
     public void The_Generated_Code_For_A_31_Contract_Compiles()
     {
-        var result = GeneratorTestDriver.Run(EverythingSpec(), serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(EverythingSpec(), serviceName: ServiceName);
 
         // A mapping that cannot be carried out is an SP2xxx error rather than something to find in the emission.
         Assert.Empty(result.Diagnostics.Where(d => d.StartsWith("SP2", StringComparison.Ordinal)));
@@ -445,39 +454,39 @@ public class OpenApi31MappingTests
     /// <returns>The specification.</returns>
     private static string EverythingSpec() => Lines(
         "openapi: 3.1.0",
-        "info: { title: Pets, version: 1.0.0 }",
+        SpecLines.Info,
         "jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema",
-        "paths:",
+        SpecLines.Paths,
         "  /pets:",
-        "    post:",
+        SpecLines.Post,
         "      operationId: CreatePet",
-        "      requestBody:",
-        "        required: true",
-        "        content:",
-        "          application/json:",
-        "            schema: { $ref: '#/components/schemas/Pet' }",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.RequestBody,
+        SpecLines.RequiredBody,
+        SpecLines.BodyContent,
+        SpecLines.JsonBody,
+        SpecLines.PetBodySchema,
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Pet' }",
         "webhooks:",
         "  petDeleted:",
-        "    post:",
+        SpecLines.Post,
         "      operationId: OnPetDeleted",
-        "      requestBody:",
-        "        required: true",
-        "        content:",
-        "          application/json:",
-        "            schema: { $ref: '#/components/schemas/Pet' }",
-        "      responses:",
+        SpecLines.RequestBody,
+        SpecLines.RequiredBody,
+        SpecLines.BodyContent,
+        SpecLines.JsonBody,
+        SpecLines.PetBodySchema,
+        SpecLines.Responses,
         "        '200': { description: ok }",
-        "components:",
-        "  schemas:",
-        "    Pet:",
-        "      type: object",
-        "      properties:",
+        SpecLines.Components,
+        SpecLines.Schemas,
+        SpecLines.Pet,
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        name: { type: [string, 'null'] }",
         "        kind: { const: pet }",
         "        payload: { type: [object, array] }",
@@ -485,12 +494,12 @@ public class OpenApi31MappingTests
         "          type: array",
         "          prefixItems:",
         "            - { type: string }",
-        "            - { type: integer }",
+        SpecLines.IntegerItem,
         "        pixels:",
         "          type: array",
         "          prefixItems:",
-        "            - { type: integer }",
-        "            - { type: integer }",
+        SpecLines.IntegerItem,
+        SpecLines.IntegerItem,
         "        blob: { type: string, contentEncoding: base64 }",
         "        age: { type: integer, exclusiveMinimum: 0 }",
         "        extra: { type: object, x-sharpportico-json-value: true }",

@@ -15,6 +15,9 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class AuthInterceptorTests
 {
+    /// <summary>The service a contract with a security scheme generates.</summary>
+    private const string ServiceName = "SecureService";
+
     /// <summary>A contract that declares no security scheme gets no interceptor.</summary>
     [Fact]
     public void A_Contract_Without_Security_Schemes_Emits_No_Interceptor()
@@ -29,7 +32,7 @@ public class AuthInterceptorTests
     public void A_Bearer_Scheme_Produces_An_Interceptor_For_Every_Call_Shape()
     {
         var source = GeneratorTestDriver
-            .Run(SecureSpec("    bearerAuth:", "      type: http", "      scheme: bearer"), serviceName: "SecureService")
+            .Run(SecureSpec("    bearerAuth:", "      type: http", "      scheme: bearer"), serviceName: ServiceName)
             .GeneratedSource;
 
         Assert.Contains(
@@ -52,7 +55,7 @@ public class AuthInterceptorTests
     public void An_ApiKey_Scheme_Carries_Its_Header_Lowercased()
     {
         var source = GeneratorTestDriver
-            .Run(SecureSpec("    apiKeyAuth:", "      type: apiKey", "      in: header", "      name: X-API-Key"), serviceName: "SecureService")
+            .Run(SecureSpec("    apiKeyAuth:", "      type: apiKey", "      in: header", "      name: X-API-Key"), serviceName: ServiceName)
             .GeneratedSource;
 
         Assert.Contains("headers.Add(\"x-api-key\", credential);", source, StringComparison.Ordinal);
@@ -77,7 +80,7 @@ public class AuthInterceptorTests
                     "        clientCredentials:",
                     "          tokenUrl: https://example.com/token",
                     "          scopes: {}"),
-                serviceName: "SecureService")
+                serviceName: ServiceName)
             .GeneratedSource;
 
         Assert.Equal(1, CountOccurrences(source, "headers.Add(\"authorization\", \"Bearer \" + credential);"));
@@ -92,7 +95,7 @@ public class AuthInterceptorTests
     {
         var result = GeneratorTestDriver.Run(
             SecureSpec("    bearerAuth:", "      type: http", "      scheme: bearer"),
-            serviceName: "SecureService");
+            serviceName: ServiceName);
 
         Assert.Empty(result.Diagnostics);
         Assert.Empty(GeneratedCodeCompiler.Errors(result.Sources.Values));
@@ -120,23 +123,23 @@ public class AuthInterceptorTests
     {
         var lines = new List<string>
         {
-            "openapi: 3.0.3",
+            SpecLines.OpenApi30,
             "info: { title: Secure, version: 1.0.0 }",
-            "paths:",
+            SpecLines.Paths,
             "  /secure:",
-            "    get:",
+            SpecLines.Get,
             "      operationId: getSecure",
-            "      responses:",
-            "        '200':",
-            "          description: ok",
-            "          content:",
-            "            application/json:",
+            SpecLines.Responses,
+            SpecLines.OkResponse,
+            SpecLines.OkDescription,
+            SpecLines.ResponseContent,
+            SpecLines.JsonResponse,
             "              schema: { type: string }",
         };
 
         if (securitySchemeLines.Length > 0)
         {
-            lines.Add("components:");
+            lines.Add(SpecLines.Components);
             lines.Add("  securitySchemes:");
             lines.AddRange(securitySchemeLines);
         }

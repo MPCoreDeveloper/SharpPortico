@@ -6,6 +6,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **The findings behind the red SonarCloud quality gate are fixed, and the one that failed the gate was a real
+  vulnerability.** `githubactions:S7631` ("forked repository code should not be checked out in privileged workflow
+  contexts") flagged `publish-nuget.yml`: a `workflow_run`-triggered workflow that carries `id-token: write` and
+  checks out `github.event.workflow_run.head_sha` can be started by a fork's pull request, and the commit it would
+  then build is one this repository did not write - with a token that mints a nuget.org key. The publish job now
+  requires `head_repository.fork == false` *and* `head_repository.full_name == github.repository`, so a run whose
+  head is a fork, or is not this repository, never reaches the checkout; a manual dispatch is unaffected.
+- **The other 80 open issues are cleared at the site, the way each rule asks for.** The 58 `S1192`
+  string-literal duplications in the tests are constants now: the OpenAPI lines every document is assembled from
+  live in `Infrastructure/SpecLines.cs`, and the per-file ones (the CLI's fixture name and options, a service name,
+  a cache key, a header) sit beside the tests that use them. The 8 `S1075` hardcoded-URI findings went with them,
+  because the address the transport is pointed at is a constant whose name says "address", not "URL". `S8970` is
+  fixed rather than suppressed: the attribute stream projects through `SelectMany`, so the null-forgiving operator
+  is gone and `AttributeRequest.ToWorkItem()` no longer claims a null it never returns. `S2325`/`S1172` are the
+  members of the `IConfiguration` and `ILogger<T>` stubs, which cannot be static and cannot drop a parameter they
+  are handed by the interface - suppressed at the stubs, with the rule ids and the reason, rather than project-wide.
+  `S9422` asks for `System.Threading.Lock` in the netstandard2.0 analyzer, which does not have it, and is suppressed
+  the same way. The manual builder loses an f-string with no replacement fields and a 21-cognitive-complexity
+  function (the page lookup is a helper now), and the two cover elements of the nullability document get a solid
+  fill, because white text on a wash over a gradient is a contrast that cannot be measured.
+  None of these are findings the local analyzer gate can see: `SonarAnalyzer.CSharp` raises them only under the
+  SonarCloud quality profile - measured, not assumed: enabling `S1192`, `S1075`, `S2325` and `S1172` in
+  `tests/.editorconfig` produced no diagnostic from `dotnet format analyzers`, while the same tree reported them
+  through the API. The fixes were therefore driven by the API's issue list, and the suite - 139 tests plus the
+  timing comparison - is what proves the substitutions changed no behaviour.
+
 ## [2.1.1] - 2026-12-12
 
 ### Fixed

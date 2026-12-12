@@ -17,6 +17,9 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class YamlReadingTests
 {
+    /// <summary>The service the documents in this file generate.</summary>
+    private const string ServiceName = "ThingService";
+
     /// <summary>An anchor is expanded into every place its alias appears, not shared as one node.</summary>
     /// <remarks>
     /// Sharing would be a tree with two parents, which JSON cannot hold; copying is what the reader did and what a
@@ -37,7 +40,7 @@ public class YamlReadingTests
             header + "\n" + operation +
             "                first: &shared\n                  type: object\n                  properties:\n" +
             "                    label: { type: string }\n                second: *shared\n" + body,
-            serviceName: "ThingService");
+            serviceName: ServiceName);
 
         var written = GeneratorTestDriver.Proto(
             header + "\n" + operation +
@@ -45,7 +48,7 @@ public class YamlReadingTests
             "                    label: { type: string }\n" +
             "                second:\n                  type: object\n                  properties:\n" +
             "                    label: { type: string }\n" + body,
-            serviceName: "ThingService");
+            serviceName: ServiceName);
 
         Assert.Equal(written, anchored);
         Assert.Contains("First first = 1;", anchored, StringComparison.Ordinal);
@@ -58,16 +61,16 @@ public class YamlReadingTests
     {
         var result = GeneratorTestDriver.TryRun(
             Spec(
-                "openapi: 3.0.3",
+                SpecLines.OpenApi30,
                 "info: { title: Duplicate, version: 1.0.0 }",
-                "paths:",
+                SpecLines.Paths,
                 "  /things:",
-                "    get:",
+                SpecLines.Get,
                 "      operationId: GetThings",
-                "      responses:",
+                SpecLines.Responses,
                 "        '200': { description: ok }",
                 "        '200': { description: also ok }"),
-            serviceName: "ThingService");
+            serviceName: ServiceName);
 
         Assert.Contains(result.Diagnostics, d => d.StartsWith("SP1000", StringComparison.Ordinal));
     }
@@ -78,13 +81,13 @@ public class YamlReadingTests
     {
         var result = GeneratorTestDriver.TryRun(
             Spec(
-                "openapi: 3.0.3",
+                SpecLines.OpenApi30,
                 "info: { title: Dangling, version: 1.0.0 }",
                 "paths: {}",
-                "components:",
-                "  schemas:",
+                SpecLines.Components,
+                SpecLines.Schemas,
                 "    Thing: *nowhere"),
-            serviceName: "ThingService");
+            serviceName: ServiceName);
 
         var refusal = result.Diagnostics.FirstOrDefault(d => d.StartsWith("SP1000", StringComparison.Ordinal));
 

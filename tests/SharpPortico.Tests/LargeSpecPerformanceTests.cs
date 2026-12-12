@@ -34,6 +34,9 @@ public static class MeasuredAlone
 [Collection(MeasuredAlone.Name)]
 public class LargeSpecPerformanceTests
 {
+    /// <summary>The option that selects the output format.</summary>
+    private const string FormatOption = "--format";
+
     private static readonly TimeSpan GeneratorBudget = TimeSpan.FromSeconds(10);
 
     private readonly ITestOutputHelper _output;
@@ -90,15 +93,15 @@ public class LargeSpecPerformanceTests
         await File.WriteAllTextAsync(spec, content);
 
         // One warm-up per path before anything is timed.
-        await MeasureAsync(spec, "--format", "text");
-        await MeasureAsync(spec, "--format", "json");
+        await MeasureAsync(spec, FormatOption, "text");
+        await MeasureAsync(spec, FormatOption, "json");
 
         var text = new List<double>(Samples);
         var differences = new List<double>(Samples);
         for (var i = 0; i < Samples; i++)
         {
-            var textRun = await MeasureAsync(spec, "--format", "text");
-            var jsonRun = await MeasureAsync(spec, "--format", "json");
+            var textRun = await MeasureAsync(spec, FormatOption, "text");
+            var jsonRun = await MeasureAsync(spec, FormatOption, "json");
 
             text.Add(textRun.TotalMilliseconds);
             differences.Add(jsonRun.TotalMilliseconds - textRun.TotalMilliseconds);

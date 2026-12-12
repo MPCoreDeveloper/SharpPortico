@@ -59,15 +59,16 @@ public sealed class SharpPorticoGenerator : IIncrementalGenerator
         // The attribute stream is kept as the left side: when both an attribute and an
         // AdditionalFiles entry describe the same spec (as the sample does), the dedup
         // below keys on the file name and the attribute item wins.
-        // Project both request types to OpenApiWorkItem explicitly.
+        // Project both request types to OpenApiWorkItem explicitly. An attribute that names no usable file yields
+        // no request at all, and SelectMany is what turns that null into nothing - so what is collected, and what
+        // MergeWorkItems receives, is an ImmutableArray<OpenApiWorkItem> rather than one carrying a nullability
+        // annotation that every consumer would have to defend against. (A `Where(... is not null).Select(w => w!)`
+        // pair does the same job with a null-forgiving operator that says nothing the pipeline did not already
+        // know, and which S8970 has to be told about; this shape needs no operator at all.)
         var attributeWorkItems = attributeRequests
-            .Select(static (req, _) => req?.ToWorkItem())
-            .Where(static w => w is not null)
-            // The Where above has already dropped the nulls. The null-forgiving operator is what says so to the
-            // pipeline, so what is collected - and what MergeWorkItems receives - is an
-            // ImmutableArray<OpenApiWorkItem> rather than one carrying a nullability annotation that every
-            // consumer would have to defend against.
-            .Select(static (w, _) => w!)
+            .SelectMany(static (req, _) => req is null
+                ? ImmutableArray<OpenApiWorkItem>.Empty
+                : ImmutableArray.Create(req.ToWorkItem()))
             .Collect()
             .WithTrackingName("SP_AttributeWorkItems");
 

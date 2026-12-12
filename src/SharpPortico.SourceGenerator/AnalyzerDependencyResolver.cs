@@ -8,7 +8,13 @@ namespace SharpPortico.Generator;
 
 internal static class AnalyzerDependencyResolver
 {
+    // S9422 asks for System.Threading.Lock, which the netstandard2.0 surface this analyzer is compiled against
+    // does not have: Roslyn loads an analyzer from its netstandard2.0 asset, so `object` is the lock type every
+    // compiler host it runs in can carry. Suppressed at the field with the reason, not project-wide, because
+    // every other finding the rule would raise is still worth failing the build over.
+#pragma warning disable S9422 // System.Threading.Lock does not exist on netstandard2.0.
     private static readonly object Sync = new();
+#pragma warning restore S9422
     /// <summary>
     /// The assemblies the analyzer's own folder carries for its reader.
     /// </summary>

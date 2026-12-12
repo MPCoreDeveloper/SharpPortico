@@ -19,6 +19,21 @@ namespace SharpPortico.Tests;
 /// </summary>
 public partial class CliJsonReportTests
 {
+    /// <summary>The checked-in fixture every CLI test generates from.</summary>
+    private const string PetstoreFixture = "petstore.yaml";
+
+    /// <summary>The option that asks for the machine-readable document.</summary>
+    private const string FormatOption = "--format";
+
+    /// <summary>The option that names where the descriptor is written.</summary>
+    private const string OutOption = "--out";
+
+    /// <summary>The document's counts section.</summary>
+    private const string CountsProperty = "counts";
+
+    /// <summary>The document's diagnostics section.</summary>
+    private const string DiagnosticsProperty = "diagnostics";
+
     /// <summary>The RPC order <see cref="OrderedSpec"/> declares, which is not alphabetical.</summary>
     private static readonly string[] DeclaredOrder = ["Zulu", "Alpha", "Mike"];
 
@@ -29,10 +44,10 @@ public partial class CliJsonReportTests
     [Fact]
     public async Task A_Mapped_Spec_Becomes_One_Document()
     {
-        var spec = CliHarness.Spec("petstore.yaml");
+        var spec = CliHarness.Spec(PetstoreFixture);
 
         // 'JSON' rather than 'json': the option is case-insensitive, and a gate should not break on a typo in case.
-        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, "--format", "JSON");
+        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, FormatOption, "JSON");
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stderr);
@@ -61,9 +76,9 @@ public partial class CliJsonReportTests
         Assert.Equal("GetPet", rpcs[2].GetProperty("name").GetString());
         Assert.Equal("/pets/{petId}", rpcs[2].GetProperty("path").GetString());
 
-        Assert.Equal(7, root.GetProperty("counts").GetProperty("messages").GetInt32());
-        Assert.Equal(1, root.GetProperty("counts").GetProperty("enums").GetInt32());
-        Assert.Empty(root.GetProperty("diagnostics").EnumerateArray());
+        Assert.Equal(7, root.GetProperty(CountsProperty).GetProperty("messages").GetInt32());
+        Assert.Equal(1, root.GetProperty(CountsProperty).GetProperty("enums").GetInt32());
+        Assert.Empty(root.GetProperty(DiagnosticsProperty).EnumerateArray());
 
         // A document, not a document plus a line: exactly one trailing newline and no byte-order mark.
         Assert.True(stdout.EndsWith('\n'), "the document must end with a newline");
@@ -82,7 +97,7 @@ public partial class CliJsonReportTests
         var spec = directory.PathOf("collide.yaml");
         await File.WriteAllTextAsync(spec, CollidingSpec);
 
-        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, "--format", "json");
+        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
 
         Assert.Equal(1, exit);
         Assert.Equal(string.Empty, stderr);
@@ -91,10 +106,10 @@ public partial class CliJsonReportTests
         var root = document.RootElement;
 
         Assert.Empty(root.GetProperty("services").EnumerateArray());
-        Assert.Equal(0, root.GetProperty("counts").GetProperty("messages").GetInt32());
-        Assert.Equal(0, root.GetProperty("counts").GetProperty("enums").GetInt32());
+        Assert.Equal(0, root.GetProperty(CountsProperty).GetProperty("messages").GetInt32());
+        Assert.Equal(0, root.GetProperty(CountsProperty).GetProperty("enums").GetInt32());
 
-        var diagnostic = Assert.Single(root.GetProperty("diagnostics").EnumerateArray());
+        var diagnostic = Assert.Single(root.GetProperty(DiagnosticsProperty).EnumerateArray());
         Assert.Equal("SP2005", diagnostic.GetProperty("id").GetString());
         Assert.Equal("error", diagnostic.GetProperty("severity").GetString());
         Assert.False(string.IsNullOrEmpty(diagnostic.GetProperty("message").GetString()));
@@ -115,13 +130,13 @@ public partial class CliJsonReportTests
     {
         var spec = CliHarness.RepositoryFile("samples", "NativeAotExample", "openapi", "fleet-3.1.yaml");
 
-        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, "--format", "json");
+        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stderr);
 
         using var document = JsonDocument.Parse(stdout);
-        var diagnostics = document.RootElement.GetProperty("diagnostics").EnumerateArray().ToArray();
+        var diagnostics = document.RootElement.GetProperty(DiagnosticsProperty).EnumerateArray().ToArray();
 
         Assert.Contains(diagnostics, d => d.GetProperty("id").GetString() == "SP1002");
         Assert.Contains(diagnostics, d => d.GetProperty("id").GetString() == "SP1003");
@@ -153,12 +168,12 @@ public partial class CliJsonReportTests
     }
 
     [Theory]
-    [InlineData("--format", "xml")]
-    [InlineData("--format", "")]
+    [InlineData(FormatOption, "xml")]
+    [InlineData(FormatOption, "")]
     [InlineData("--unknown", "value")]
     public async Task A_Wrong_Command_Line_Is_A_Usage_Error(string option, string value)
     {
-        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(CliHarness.Spec("petstore.yaml"), option, value);
+        var (stdout, stderr, exit) = await CliHarness.GenerateAsync(CliHarness.Spec(PetstoreFixture), option, value);
 
         Assert.Equal(2, exit);
         Assert.Equal(string.Empty, stdout);
@@ -168,7 +183,7 @@ public partial class CliJsonReportTests
     [Fact]
     public async Task A_Missing_Spec_File_Is_A_Usage_Error()
     {
-        var (stdout, stderr, exit) = await CliHarness.GenerateAsync("does-not-exist.yaml", "--format", "json");
+        var (stdout, stderr, exit) = await CliHarness.GenerateAsync("does-not-exist.yaml", FormatOption, "json");
 
         Assert.Equal(2, exit);
         Assert.Equal(string.Empty, stdout);
@@ -183,9 +198,9 @@ public partial class CliJsonReportTests
     public async Task The_Written_Descriptor_Is_Reported_With_The_Path_The_Summary_Prints()
     {
         using var directory = new CliHarness.TempDirectory();
-        var spec = CliHarness.Spec("petstore.yaml");
+        var spec = CliHarness.Spec(PetstoreFixture);
 
-        var (textOut, _, textExit) = await CliHarness.GenerateAsync(spec, "--out", directory.Path);
+        var (textOut, _, textExit) = await CliHarness.GenerateAsync(spec, OutOption, directory.Path);
         Assert.Equal(0, textExit);
 
         var printed = textOut
@@ -194,7 +209,7 @@ public partial class CliJsonReportTests
             .Trim();
 
         var (stdout, stderr, exit) = await CliHarness.GenerateAsync(
-            spec, "--out", directory.Path, "--format", "json");
+            spec, OutOption, directory.Path, FormatOption, "json");
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stderr);
@@ -218,10 +233,10 @@ public partial class CliJsonReportTests
         await File.WriteAllTextAsync(blocked, "a file where a directory is needed");
 
         var (stdout, stderr, exit) = await CliHarness.GenerateAsync(
-            CliHarness.Spec("petstore.yaml"),
-            "--out",
+            CliHarness.Spec(PetstoreFixture),
+            OutOption,
             Path.Combine(blocked, "x.proto"),
-            "--format",
+            FormatOption,
             "json");
 
         Assert.Equal(1, exit);
@@ -236,10 +251,10 @@ public partial class CliJsonReportTests
     [Fact]
     public async Task The_Same_Input_Produces_The_Same_Bytes()
     {
-        var spec = CliHarness.Spec("petstore.yaml");
+        var spec = CliHarness.Spec(PetstoreFixture);
 
-        var (first, _, firstExit) = await CliHarness.GenerateAsync(spec, "--format", "json");
-        var (second, _, secondExit) = await CliHarness.GenerateAsync(spec, "--format", "json");
+        var (first, _, firstExit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
+        var (second, _, secondExit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
 
         Assert.Equal(0, firstExit);
         Assert.Equal(0, secondExit);
@@ -253,9 +268,9 @@ public partial class CliJsonReportTests
     [Fact]
     public async Task The_Document_Matches_The_Checked_In_Report()
     {
-        var spec = CliHarness.Spec("petstore.yaml");
+        var spec = CliHarness.Spec(PetstoreFixture);
 
-        var (stdout, _, exit) = await CliHarness.GenerateAsync(spec, "--format", "json");
+        var (stdout, _, exit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
 
         Assert.Equal(0, exit);
 
@@ -279,7 +294,7 @@ public partial class CliJsonReportTests
         var spec = directory.PathOf("ordered.yaml");
         await File.WriteAllTextAsync(spec, OrderedSpec);
 
-        var (stdout, _, exit) = await CliHarness.GenerateAsync(spec, "--format", "json");
+        var (stdout, _, exit) = await CliHarness.GenerateAsync(spec, FormatOption, "json");
 
         Assert.Equal(0, exit);
         using var document = JsonDocument.Parse(stdout);
@@ -295,7 +310,7 @@ public partial class CliJsonReportTests
 
         // The diagnostics arrive in the order the generator reported them, which is the order the text mode prints.
         var fleet = CliHarness.RepositoryFile("samples", "NativeAotExample", "openapi", "fleet-3.1.yaml");
-        var (fleetJson, fleetJsonError, fleetJsonExit) = await CliHarness.GenerateAsync(fleet, "--format", "json");
+        var (fleetJson, fleetJsonError, fleetJsonExit) = await CliHarness.GenerateAsync(fleet, FormatOption, "json");
         var (_, fleetTextError, _) = await CliHarness.GenerateAsync(fleet);
 
         Assert.Equal(0, fleetJsonExit);
@@ -303,7 +318,7 @@ public partial class CliJsonReportTests
 
         using var fleetDocument = JsonDocument.Parse(fleetJson);
         var jsonIds = fleetDocument.RootElement
-            .GetProperty("diagnostics")
+            .GetProperty(DiagnosticsProperty)
             .EnumerateArray()
             .Select(diagnostic => diagnostic.GetProperty("id").GetString())
             .ToArray();
@@ -325,13 +340,13 @@ public partial class CliJsonReportTests
         var spec = CliHarness.RepositoryFile("samples", "NativeAotExample", "openapi", "fleet-3.1.yaml");
 
         var (stdout, stderr, exit) = await CliHarness.GenerateAsync(
-            spec, "--out", directory.Path, "--format", "json");
+            spec, OutOption, directory.Path, FormatOption, "json");
 
         Assert.Equal(0, exit);
         Assert.Equal(string.Empty, stderr);
 
         using var document = JsonDocument.Parse(stdout);
-        Assert.NotEmpty(document.RootElement.GetProperty("diagnostics").EnumerateArray());
+        Assert.NotEmpty(document.RootElement.GetProperty(DiagnosticsProperty).EnumerateArray());
 
         var path = document.RootElement.GetProperty("descriptor").GetProperty("path").GetString();
         Assert.True(File.Exists(path));

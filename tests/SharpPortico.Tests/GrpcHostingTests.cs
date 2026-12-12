@@ -17,34 +17,37 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class GrpcHostingTests
 {
+    /// <summary>The service the pet document in this file generates.</summary>
+    private const string ServiceName = "PetService";
+
     private static string Spec(params string[] lines) => string.Join('\n', lines);
 
     private static string PetSpec() => Spec(
-        "openapi: 3.0.3",
-        "info: { title: Pets, version: 1.0.0 }",
-        "paths:",
+        SpecLines.OpenApi30,
+        SpecLines.Info,
+        SpecLines.Paths,
         "  /pets:",
-        "    get:",
+        SpecLines.Get,
         "      operationId: ListPets",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
-        "              schema:",
-        "                type: array",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
+        SpecLines.ResponseSchema,
+        SpecLines.ArrayResponseSchema,
         "                items: { $ref: '#/components/schemas/Pet' }",
-        "components:",
-        "  schemas:",
-        "    Pet:",
-        "      type: object",
-        "      properties:",
+        SpecLines.Components,
+        SpecLines.Schemas,
+        SpecLines.Pet,
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
         "        id: { type: integer, format: int64 }");
 
     [Fact]
     public void The_Base_Class_Points_At_The_Binder_Method()
     {
-        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: ServiceName);
 
         Assert.Contains(
             "[global::Grpc.Core.BindServiceMethod(typeof(PetService), \"BindService\")]",
@@ -55,7 +58,7 @@ public class GrpcHostingTests
     [Fact]
     public void The_Contract_Carries_Both_Binder_Shapes()
     {
-        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: ServiceName);
 
         // The ASP.NET Core shape, which is new...
         Assert.Contains(
@@ -81,7 +84,7 @@ public class GrpcHostingTests
     [Fact]
     public void The_Base_Finds_Unary_Handlers_By_The_Rpc_Name()
     {
-        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(PetSpec(), serviceName: ServiceName);
 
         // grpc-dotnet resolves a handler by the RPC's own name and (request, context) signature...
         Assert.Contains(
@@ -99,9 +102,9 @@ public class GrpcHostingTests
     [Fact]
     public void An_OpenApi_31_Document_Is_Parsed_With_A_Warning()
     {
-        var spec = PetSpec().Replace("openapi: 3.0.3", "openapi: 3.1.0", StringComparison.Ordinal);
+        var spec = PetSpec().Replace(SpecLines.OpenApi30, "openapi: 3.1.0", StringComparison.Ordinal);
 
-        var result = GeneratorTestDriver.Run(spec, serviceName: "PetService");
+        var result = GeneratorTestDriver.Run(spec, serviceName: ServiceName);
 
         Assert.Contains(result.Diagnostics, d => d.StartsWith("SP1002", StringComparison.Ordinal));
         Assert.Contains("ListPetsAsync", result.GeneratedSource, StringComparison.Ordinal);

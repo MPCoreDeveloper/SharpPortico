@@ -65,7 +65,7 @@ internal sealed record AttributeRequest(
     /// Converts this attribute request into a pipeline work item. Content is resolved
     /// lazily by the parser from the compilation's additional files.
     /// </summary>
-    public OpenApiWorkItem? ToWorkItem()
+    public OpenApiWorkItem ToWorkItem()
     {
         var fileName = System.IO.Path.GetFileNameWithoutExtension(FilePath);
         var hint = string.IsNullOrWhiteSpace(fileName) ? "Service" : fileName;

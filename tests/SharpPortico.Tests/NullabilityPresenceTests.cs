@@ -18,26 +18,32 @@ namespace SharpPortico.Tests;
 /// </remarks>
 public class NullabilityPresenceTests
 {
+    /// <summary>The service name every document in this file declares.</summary>
+    private const string ServiceName = "ThingService";
+
+    /// <summary>The field the presence assertions read, set, clone and clear.</summary>
+    private const string RetriesField = "Retries";
+
     /// <summary>The part of the contract every case shares; <c>properties</c> continues it.</summary>
     private static readonly string[] SpecHeader =
     [
-        "openapi: 3.0.3",
+        SpecLines.OpenApi30,
         "info: { title: Things, version: 1.0.0 }",
-        "paths:",
+        SpecLines.Paths,
         "  /things:",
-        "    get:",
+        SpecLines.Get,
         "      operationId: GetThing",
-        "      responses:",
-        "        '200':",
-        "          description: ok",
-        "          content:",
-        "            application/json:",
+        SpecLines.Responses,
+        SpecLines.OkResponse,
+        SpecLines.OkDescription,
+        SpecLines.ResponseContent,
+        SpecLines.JsonResponse,
         "              schema: { $ref: '#/components/schemas/Thing' }",
-        "components:",
-        "  schemas:",
+        SpecLines.Components,
+        SpecLines.Schemas,
         "    Thing:",
-        "      type: object",
-        "      properties:",
+        SpecLines.ObjectSchema,
+        SpecLines.Properties,
     ];
 
     /// <summary>A contract with one schema, whose properties the caller spells.</summary>
@@ -56,10 +62,10 @@ public class NullabilityPresenceTests
             "        name: { type: string }");
 
         var result = GeneratorTestDriver.Run(
-            spec, serviceName: "ThingService", namespaceName: "SharpPortico.Samples.Generated");
+            spec, serviceName: ServiceName, namespaceName: "SharpPortico.Samples.Generated");
         Assert.Empty(result.Diagnostics);
 
-        var proto = GeneratorTestDriver.Proto(spec, serviceName: "ThingService");
+        var proto = GeneratorTestDriver.Proto(spec, serviceName: ServiceName);
         Assert.Contains("optional int32 retries = ", proto, StringComparison.Ordinal);
         Assert.Contains("optional string nickname = ", proto, StringComparison.Ordinal);
         Assert.Contains("optional StatusEnum status = ", proto, StringComparison.Ordinal);
@@ -91,7 +97,7 @@ public class NullabilityPresenceTests
             "        name: { type: string }");
 
         var result = GeneratorTestDriver.Run(
-            spec, serviceName: "ThingService", namespaceName: "SharpPortico.Samples.Generated");
+            spec, serviceName: ServiceName, namespaceName: "SharpPortico.Samples.Generated");
         Assert.Empty(result.Diagnostics);
 
         var (assembly, errors) = GeneratedCodeCompiler.Load(result.Sources.Values);
@@ -100,33 +106,33 @@ public class NullabilityPresenceTests
 
         var absent = Activator.CreateInstance(type)!;
         var setToZero = Activator.CreateInstance(type)!;
-        type.GetProperty("Retries")!.SetValue(setToZero, 0);
+        type.GetProperty(RetriesField)!.SetValue(setToZero, 0);
 
         // The two hold the same value and are not the same field.
-        Assert.False(Presence(absent, "Retries"));
-        Assert.True(Presence(setToZero, "Retries"));
+        Assert.False(Presence(absent, RetriesField));
+        Assert.True(Presence(setToZero, RetriesField));
         Assert.Empty(Serialize(absent));
         Assert.NotEmpty(Serialize(setToZero));
         Assert.False(absent.Equals(setToZero));
 
         // ...and the difference survives the wire: an explicit default is written and reads back as set.
         var readBack = ReadBack(type, Serialize(setToZero));
-        Assert.True(Presence(readBack, "Retries"));
-        Assert.Equal(0, (int)type.GetProperty("Retries")!.GetValue(readBack)!);
+        Assert.True(Presence(readBack, RetriesField));
+        Assert.Equal(0, (int)type.GetProperty(RetriesField)!.GetValue(readBack)!);
 
         // Cloning and merging copy the field, not just its value.
         var clone = type.GetMethod("Clone")!.Invoke(setToZero, null)!;
-        Assert.True(Presence(clone, "Retries"));
+        Assert.True(Presence(clone, RetriesField));
         Assert.Equal(Serialize(setToZero), Serialize(clone));
         Assert.Equal(setToZero, clone);
 
         var merged = Activator.CreateInstance(type)!;
         type.GetMethod("MergeFrom", new[] { type })!.Invoke(merged, new[] { absent });
-        Assert.False(Presence(merged, "Retries"));
+        Assert.False(Presence(merged, RetriesField));
 
         // Clearing returns the field to "never set", which is not the same as writing the default into it.
         type.GetMethod("ClearRetries")!.Invoke(setToZero, null);
-        Assert.False(Presence(setToZero, "Retries"));
+        Assert.False(Presence(setToZero, RetriesField));
         Assert.Empty(Serialize(setToZero));
     }
 
@@ -135,32 +141,32 @@ public class NullabilityPresenceTests
     {
         var spec = string.Join(
             '\n',
-            "openapi: 3.0.3",
+            SpecLines.OpenApi30,
             "info: { title: Things, version: 1.0.0 }",
-            "paths:",
+            SpecLines.Paths,
             "  /things:",
-            "    get:",
+            SpecLines.Get,
             "      operationId: GetThing",
             "      parameters:",
             "        - name: retries",
             "          in: query",
             "          schema: { type: integer, nullable: true }",
-            "      responses:",
-            "        '200':",
-            "          description: ok",
-            "          content:",
-            "            application/json:",
+            SpecLines.Responses,
+            SpecLines.OkResponse,
+            SpecLines.OkDescription,
+            SpecLines.ResponseContent,
+            SpecLines.JsonResponse,
             "              schema: { $ref: '#/components/schemas/Thing' }",
-            "components:",
-            "  schemas:",
+            SpecLines.Components,
+            SpecLines.Schemas,
             "    Thing:",
-            "      type: object",
-            "      properties:",
+            SpecLines.ObjectSchema,
+            SpecLines.Properties,
             "        retries: { type: integer, nullable: true }");
 
         var result = GeneratorTestDriver.Run(
             spec,
-            serviceName: "ThingService",
+            serviceName: ServiceName,
             namespaceName: "SharpPortico.Samples.Generated",
             enableProxy: true);
         Assert.Empty(result.Diagnostics);
@@ -189,7 +195,7 @@ public class NullabilityPresenceTests
         var spec = Spec(
             "        tags: { type: array, nullable: true, items: { type: string, nullable: true } }");
 
-        var result = GeneratorTestDriver.TryRun(spec, serviceName: "ThingService");
+        var result = GeneratorTestDriver.TryRun(spec, serviceName: ServiceName);
         var reported = result.Diagnostics
             .Where(static d => d.StartsWith("SP2000", StringComparison.Ordinal))
             .ToArray();
@@ -202,7 +208,7 @@ public class NullabilityPresenceTests
 
         // A warning, not a refusal: the contract still maps, and the field is still repeated.
         Assert.NotEmpty(result.Sources);
-        var proto = GeneratorTestDriver.Proto(spec, serviceName: "ThingService");
+        var proto = GeneratorTestDriver.Proto(spec, serviceName: ServiceName);
         Assert.Contains("repeated string tags = ", proto, StringComparison.Ordinal);
         Assert.DoesNotContain("optional", proto, StringComparison.Ordinal);
     }
@@ -214,7 +220,7 @@ public class NullabilityPresenceTests
             "        more: { type: integer, nullable: true }",
             "        hasMore: { type: boolean }");
 
-        var result = GeneratorTestDriver.TryRun(spec, serviceName: "ThingService");
+        var result = GeneratorTestDriver.TryRun(spec, serviceName: ServiceName);
 
         // 'hasMore' becomes the HasMore member the nullable 'more' needs, so both cannot exist.
         var refusal = Assert.Single(result.Diagnostics);
