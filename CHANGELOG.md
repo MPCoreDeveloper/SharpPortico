@@ -6,6 +6,316 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-12
+
+### Added
+- **The manual closes with a chapter of recipes, and every recipe is code that exists here.** `docs/manual/src/30-recipes.md`
+  answers the six things that came up most while this release was built: compressing what the proxy sends, failing a
+  bad proxy configuration at startup, compiling the emission at both ends of the C# range, proving a library is
+  AOT-safe with the SDK analyzers, gating a build on the CLI's report, and reading a 3.1 document that uses `$defs`.
+  Each block names the file it lives in - `samples/LegacyProxyExample`, `ProxyRegistrationTests`,
+  `GeneratedCodeCompilationTests`, `SharpPortico.Runtime.csproj`, the CLI's golden report, `OpenApi31MappingTests` -
+  so a recipe can be read next to the code rather than instead of it. The proxy sample was extended to make the
+  first recipe true end to end: it now sends the create gzip-compressed, reads it back through ASP.NET Core's
+  request decompression, and prints the encoding the legacy service received (`Content-Encoding 'gzip'`), which is
+  also the trap worth knowing - the decompression middleware strips that header, so the sample captures it before.
+- **The gateway runtime is tested, so its coverage is a number rather than an assumption.** `SharpPortico.Runtime`
+  reported **0% of lines**: the suite compiled against the proxy types but never ran one, so the response cache,
+  the client-key check, the outbound key lookup, the audit line, the HTTP status mapping and the transport that
+  assembles every request were code that only had to compile. 42 tests now cover them - `MemoryProxyCache` and
+  `NullProxyCache`, `UlidClientKeyValidator` (shape, allowed list, custom hook, issued-at), the three key
+  providers, `DefaultAuditLogger` including the branch where Information is filtered out, `GrpcStatusMapper`,
+  `ProxyRestException`, the bypass flag, and `HttpRestClient`'s path substitution, query string, escaping,
+  headers, body and response. The package goes from **0% to 75.8%** and the suite's total from 75.7% to
+  **81.2%**, so the coverage floor in `coverlet.mtp.appsettings.json` moves from `74` to `80` - the gain is
+  pinned, not just celebrated.
+- **The proxy can gzip its outbound bodies, with one argument at the transport.** `HttpRestClient` takes an optional
+  `compressRequests`; with it a request body travels through .NET 11's `GZipCompressedContent`, which compresses
+  while the request serializes and sets `Content-Encoding: gzip` itself. It is off by default, and the flag lives on
+  the transport rather than on `ProxyOptions`, because whether the legacy service reads compressed bodies is a
+  property of that service - and the transport is what the host constructs, while the generated proxy only ever
+  calls `IRestClient`. An option nothing in the library reads would be exactly the config that drifts unnoticed.
+  Two tests hold it: one compares the decompressed bytes with the payload it sent, the other pins that a host that
+  did not ask for compression gets none.
+- **The C# 15 / .NET 11 survey is a document now** (`docs/research/csharp15-dotnet11.md`), because the decisions it
+  produced are spread over a props file, an emitter, a transport and a test. It records what the platform offers,
+  what was taken, and what was rejected with the reason beside each item - which is the place to look before
+  re-opening one of them: the memory-safety preview, a union inside the analyzer, `runtime-async`, collection
+  expression arguments, or the STJ 11 APIs the analyzer's closure cannot have.
+
+### Changed
+- **The version is `2.1.0`.** A minor release over `2.0.0`: the generated code, the runtime API and every mapping
+  rule are unchanged, so upgrading is a version number. What moves is underneath - YAML is read by this repository
+  now (SharpYaml `3.18.0`), the toolchain names C# 15 instead of `preview`, and the AOT/trim analyzers run on
+  `SharpPortico.Runtime` in every build - and one behaviour is worth reading before upgrading: a proxy configuration
+  that cannot work is now refused at registration instead of failing on the first call. Every install line, the
+  developer guide's current-version line, the three package readmes, the reference, the diagnostics page, the
+  presence page and every chapter of the manual carry the number, and CI greps the ones it can against
+  `Directory.Build.props`. The manual is rebuilt for this version (`docs/SharpPortico-Manual-2.1.0.pdf`);
+  `build-manual.py` reads `SharpPorticoProductVersion` from that file, so the cover, the contents and the file name
+  cannot disagree with what was packed.
+- **The build is down from 113 warnings to five, and all five are the product talking on purpose.** The warning
+  count was never a gate here, which is why 113 of them had accumulated: 81 were `CA1707` on test method names,
+  and the remaining 32 were findings nobody had read. Each was either fixed or declared:
+  - **13 nullable-flow findings in the generator** (`CS8602`/`CS8603`/`CS8604`/`CS8620`) are gone. Most were the
+    `string.IsNullOrWhiteSpace` guard, whose `[NotNullWhen]` annotation does not exist on `netstandard2.0`, so the
+    compiler cannot see what the guard proved; those now use `x is { } y && !IsNullOrWhiteSpace(y)` or
+    `x is null || …`, which narrow without a `!`. `ResolveBaseUrl` returns `string` (it never returned null - the
+    `?? string.Empty` was the proof), and the generator pipeline's `Where(w => w is not null)` now says so with
+    `w!`, which is what makes `MergeWorkItems` receive `ImmutableArray<OpenApiWorkItem>` instead of an array with
+    a nullability annotation every consumer would have to defend against.
+  - **`ProxyEmitter` reads a message field's type name through one helper.** `FieldModel.TypeName` is nullable
+    because scalar fields have none, so six call sites interpolated a `string?` into emitted source: a null there
+    would have produced `new ()` and `ParseElement` with no argument - a consumer's file that does not compile.
+    `MessageType(FieldModel)` throws with the field's name instead, so a broken mapping invariant is reported
+    rather than emitted.
+  - **`CA1720` on `FieldKind` and `ASP0000` in the proxy sample are suppressed where they are raised**, each with
+    the rule id and the reason beside it, the shape the two existing suppressions in the tree already use. The
+    `FieldKind` members are named after the protobuf scalar types they map to; the sample builds its own
+    `ServiceProvider` because it hosts the generated service with `Grpc.Core` and has no ASP.NET Core `Configure`
+    to inject into.
+  - **Four test-project findings were fixed rather than silenced**: `CA1068` (the driver takes
+    `CancellationToken` last, which is where a caller passes it), `CA1861` (a constant array became a
+    `static readonly` field, in two places), `CA1865` (`EndsWith('\n')`), `CA1877` (one `Path.Combine` for the
+    repository path).
+  - **`CA1707` is declared for the tests in `tests/.editorconfig`**, with the reason: a test name here is a
+    sentence (`A_Warning_Still_Reaches_Standard_Error_And_Never_The_Summary`), which is the one place a long
+    identifier earns its length. Everywhere else the rule still applies.
+  - **The five that remain are `SP1002` and four `SP1003`s about `samples/NativeAotExample`'s 3.1 document** -
+    the generator reporting which constructs it rewrote and how it mapped each. Silencing those in the sample that
+    exists to demonstrate 3.1 would hide the diagnostics this product is proudest of.
+- **Every dependency is on the newest release its constraints allow.** `Google.Protobuf` `3.36.2` → `3.37.0`;
+  the `Microsoft.Extensions.*` set and `System.Text.Json` `11.0.0` → `11.0.1`; `System.CommandLine` `3.0.0` →
+  `3.0.1`. `Microsoft.CodeAnalysis.CSharp` / `Microsoft.CodeAnalysis.Analyzers` `5.12.0`, `Grpc.Core.Api` /
+  `Grpc.Net.Client` `2.85.0`, `SonarAnalyzer.CSharp` `10.38.0.16364` and `Grpc.Core` `2.46.6` were already the
+  newest release of their line, and `Grpc.Core` is that package's last one. `Grpc.AspNetCore` `2.85.0` is no
+  longer pinned: no project in the tree referenced it, so it was a version with no consumer - the kind of config
+  that drifts unnoticed, because nothing fails when it is wrong.
+  `SharpYaml` `2.1.5` → `3.18.0`: `2.1.5` was the last release of the `2.x` line and `3.x` is a redesign, so the
+  move needed a YAML reader of our own - it is described with the OpenAPI reader below, because it is a change of
+  reader rather than a version bump. `Google.Protobuf` `4.0.0-rc2` exists and is deliberately not taken; the pin
+  now says so, so the next reader does not have to rediscover it.
+  The throwaway consumer that
+  `consume-package.sh` builds pins the same `Google.Protobuf` the packages ship, so the check cannot pass
+  against a version a consumer would not use.
+- **The language version is a named number now, not `preview`, and the emission is compiled at both ends of the
+  range a consumer may pin.** `LangVersion` was `preview` for the whole tree, which means "whatever the installed
+  SDK enables today" - a moving target in a build that otherwise claims determinism, and one that would quietly
+  change what compiles after a .NET SDK update. It is `15.0` for the product (`SharpPorticoLangVersion`, the
+  version the .NET 11 SDK defaults to) and `15.0` for the analyzer (`SharpPorticoGeneratorLangVersion`), named
+  separately because the two move on different schedules: the product's C# version travels with the runtime it
+  ships on, while the analyzer's syntax is compiled once here and only loaded by whatever compiler host runs it.
+  The analyzer has to name one at all because `netstandard2.0`'s default language version is C# 7.3.
+  `GeneratedCodeCompilationTests` now compiles the petstore emission at `LanguageVersion.CSharp14` and
+  `LanguageVersion.CSharp15`: the floor the emitted code is written in, and the version a `net11.0` consumer gets
+  by default - so a construct only the newer compiler accepts cannot break the older half unnoticed, and one the
+  newer compiler rejects is caught while it is still ours.
+- **A generated string property uses C# 14's `field` keyword instead of declaring a backing field.**
+  `MessageEmitter` emitted `private string? _field_Name;` plus a property whose getter returned
+  `_field_Name ?? string.Empty`; the same shape is now `get => field ?? string.Empty; set => field = value;`, which
+  is one line shorter per string field in every generated message and leaves the type with one fewer member. Only
+  the plain string property can do this: a proto3 `optional` field's `Clear{Field}()` is a
+  separate method, where `field` has no meaning, so that path keeps its explicit backing field. The behaviour is
+  unchanged - the backing field starts out unset and the read still answers the protobuf default - and it is
+  checked the way the contract is checked: the emission is compiled at C# 14 and C# 15, under `nullable enable`,
+  and a probe compiled the exact shape with warnings as errors before a line of the emitter was touched.
+- **The CLI's outcome is a C# 15 union, so "mapped" and "refused" cannot be read inconsistently.** `Program` used to
+  ask `result.IsSuccess && result.Model is not null` in three places - the text path, the JSON report and the exit
+  code - which is two flags that can disagree, checked by hand wherever they were needed. The command now converts
+  the generator's `ParseResult` once (`RunOutcome.ToOutcome`) into `Mapped(model, diagnostics)` or
+  `Refused(diagnostics)` and switches over that. The proof that it is not decoration: adding a third case makes the
+  compiler report `CS8509` on every switch that does not handle it - three of them, in `RunOutcomeExtensions` and
+  both places in `Program` - where a missed check used to be a silently wrong exit code. The diagnostics sit on both
+  cases, because a document that mapped can still have reported `SP1002`/`SP1003` warnings. `ParseResult` itself
+  stays a bool plus a nullable model: it lives in the analyzer, which targets `netstandard2.0`, and a union there
+  would need a hand-written copy of .NET 11's `UnionAttribute` carried into every consumer's compilation - a worse
+  problem than the one it solves. The conversion is the boundary, and the CLI is the side that can afford the type.
+- **The AOT and trim analyzers run on `SharpPortico.Runtime` itself, not only in the native sample's publish.**
+  `<IsAotCompatible>true</IsAotCompatible>` makes a reflection call, a dynamic-code path or a trim-unsafe dependency
+  introduced into the library a warning in the pull request that introduced it - until now the only check was
+  `samples/NativeAotExample`'s publish in CI, which sees the library after a merge and only on the jobs that publish.
+  Both directions were checked rather than assumed: a planted `JsonSerializer.Serialize(object)` reports `IL2026` and
+  `IL3050`, the library as it stands reports neither, and the built assembly carries `IsTrimmable` metadata, which is
+  what a consumer's own publish reads. "Reflection-free" is now a build-checked property of the layer that ships it.
+- **The test suite runs on xUnit.net v3.** `xunit` `2.9.3` is the last release of the v2 line and NuGet now
+  marks it `Legacy`; the replacement is `xunit.v3` `4.0.4`. A v3 project is a stand-alone executable
+  (`OutputType` is `Exe`), so the three VSTest-era packages went with it and are pinned nowhere else:
+  `Microsoft.NET.Test.Sdk` (the VSTest host), `xunit.runner.visualstudio` (the VSTest adapter) and
+  `coverlet.collector` (a VSTest data collector — no step here ever asked it for a report, so removing it
+  removes an unused dependency rather than a capability). `global.json` names
+  `Microsoft.Testing.Platform` as the `dotnet test` runner, which the .NET 10 SDK and later require: without it
+  the SDK refuses an MTP project through VSTest rather than silently running it the old way. The suite is
+  unchanged otherwise — all 83 tests pass on `net11.0`, the framework the product ships on, which is the claim
+  the test project's own comment makes. `xUnit1051` (pass `TestContext.Current.CancellationToken` to every call
+  that accepts one) is suppressed for the test project with its reason beside the `NoWarn`, because the
+  generator is driven in process and synchronously and none of those call sites would carry a token that
+  cancels anything.
+- **Coverage is measured, and a floor is enforced.** `coverlet.collector` was gone with VSTest and no step had
+  ever asked it for a report, so the suite ran with no idea what it touched. `coverlet.MTP` `10.1.1` is the
+  Microsoft.Testing.Platform extension (`--coverlet`), and `tests/SharpPortico.Tests/coverlet.mtp.appsettings.json`
+  is the configuration that travels with the assembly: cobertura, deterministic, `[SharpPortico.Tests]*` excluded.
+  The measured baseline is **75.7% of lines** - `SharpPortico.Cli` 90.6%, `SharpPortico.SourceGenerator` 82.8%,
+  and `SharpPortico.Runtime` and `SharpPortico.Abstractions` at 0%, because the suite compiles against the gateway
+  runtime but never executes it. `Threshold` is `74` with `ThresholdStat: Total`, so a change that drops line
+  coverage below that floor fails the run with MTP exit code 14 instead of passing quietly. Both directions were
+  checked, not assumed: with the threshold set to `99` the run fails, at `74` it passes.
+- **CI checks the dependency graph for advisories, caches NuGet, and runs current actions.**
+  `actions/checkout` `v4` → `v7` and `actions/setup-dotnet` `v4` → `v6` in both workflows, with `cache: true`
+  keyed on `Directory.Packages.props` and the project files (the central package file is the lock file here), and
+  a new step that fails when `dotnet list package --vulnerable --include-transitive` reports an advisory - so a
+  CVE in a transitive dependency is a red build rather than a consumer's audit finding. The check matches on
+  `has the following vulnerable packages`, because the clean output contains the word "vulnerable" too.
+- **A CI test run cannot hang for six hours, and it stops at the first failure.** Both test steps pass
+  `--maximum-failed-tests 1` and a `--timeout` (15m for the suite, 5m for the timing comparison). They are
+  `dotnet test`'s run-level options in .NET 11, so they sit *before* the `--` that hands the rest to the test
+  application - passing them after it makes the test host reject them as an unknown execution mode, which is how the
+  placement was established rather than guessed. Both were proven rather than trusted: `--timeout 1s` against a test
+  that takes longer aborts the session with exit code 3 ("The test session was aborted"), and the real values leave
+  both steps green.
+- **The OpenAPI reader is `Microsoft.OpenApi` 3.11.1, and the analyzer package ships what it needs.**
+  `1.6.31` → `3.11.1`; `Microsoft.OpenApi.Readers` is gone (the readers were folded into the package in 2.x).
+  What did change is the model: `OpenApiSchema.Type` is a `JsonSchemaType`
+  flag set that folds nullability into a flag, a `$ref` is an `OpenApiSchemaReference` whose target the reader
+  resolves, enum and example values are `JsonNode`, an extension is a `JsonNodeExtension`, and
+  `OpenApiPathItem.Operations` is keyed by `System.Net.Http.HttpMethod` rather than `OperationType`.
+  - **One adapter absorbs that, so the mapping rules did not move.** `Mapping/SchemaView.cs` projects the reader's
+    schema onto the 3.0 shape the mapper reads - a type name, a nullable flag, enumeration values, a reference
+    name - and `SchemaMapper` no longer references `Microsoft.OpenApi` at all: a parameter is a name and a view,
+    and a component schema set is a dictionary of views. The suite is the proof rather than the claim: all 125
+    tests, including the descriptor and generated-code comparisons, pass unchanged.
+  - **YAML is read by this repository now, because that is what `SharpYaml` `3.18.0` requires.**
+    `Microsoft.OpenApi.YamlReader` `3.11.1` is built against SharpYaml `2.x`'s serializer surface
+    (`YamlStream`, `YamlMappingNode`, `YamlScalarNode`), which `3.x` replaced, so a build carrying SharpYaml
+    `3.18.0` cannot load it - and it is no longer referenced. What it did is not lost: it parsed YAML into
+    `JsonNode` with SharpYaml's parser events and handed that to the JSON reader, and `Mapping/YamlJson.cs` is
+    that same conversion on the API both versions share - the same scalar rules (an unquoted scalar that parses
+    as a number is a number, one that parses as a boolean is a boolean, `~`/`null`/`Null`/`NULL` is null, and
+    everything quoted, literal or folded is text), the same anchor and alias expansion, the same refusal of a
+    duplicate key, and a depth and node budget so an alias bomb is a diagnostic instead of an out-of-memory.
+    `OpenApi31Downgrade` walks that tree instead of the YAML node model, so it kept every rule it had - including
+    `type: [string, ~]`, where the `~` is JSON null once the tree is built and is still what makes the field
+    `optional` - and the 3.1 detection is now structural (`openapi` read from the tree, so a `3.1` in an example
+    cannot trigger it) rather than a regular expression over the text.
+  - **The analyzer package carries the whole closure**, because Roslyn loads an analyzer's dependencies from the
+    folder it found the analyzer in and a `netstandard2.0` build does not copy package assemblies by default:
+    `Microsoft.OpenApi.dll`, `SharpYaml.dll`, `System.Text.Json.dll`, `System.Collections.Immutable.dll`,
+    `System.IO.Pipelines.dll` and the rest of their closure. `AnalyzerDependencyResolver` names the same twelve
+    assemblies, so a compiler running on .NET Framework resolves them from the analyzer folder instead of failing
+    with a `FileNotFound`. `System.Text.Json` is the one version there that is not the newest: SharpYaml asks for
+    `10.0.15` and the analyzer ships `10.0.16`, the first release of that line without the advisories `10.0.15`
+    carries - the `--vulnerable` gate in CI would have failed the build on `10.0.15`.
+  - **The samples register the generator's folder through a target, not an item.** A wildcard in an `ItemGroup` is
+    expanded when the project is *evaluated* - before the referenced generator has been built - so it found an
+    empty folder and the generator silently produced nothing. The target runs before `CoreCompile`, after
+    `ResolveProjectReferences`, which is the first moment the files exist.
+  - **`SP1002` no longer claims the parser cannot read 3.1**, because it can. The 3.1 rewrite still runs, so
+    `SP1002`/`SP1003` keep their meaning and their tests; retiring it is the next step, now that the fidelity
+    reporting can read the 3.1 model directly instead of rewriting text.
+- **A performance test compares the two paths by their totals over ten alternating runs, and runs alone.** The 10%
+  budget in `The_Json_Report_Costs_At_Most_Ten_Percent_Over_The_Text_Summary` was measured with a median first, then
+  with the fastest of five; both estimators were the problem, not the paths. Measured repeatedly, the fastest of
+  five swung between **0.90 and 1.48** of the other path - below 1.0, which the JSON report cannot be, because it
+  does strictly more work than the summary - while the total over ten *alternating* runs converged on **0.96, 0.98
+  and 1.07** in the same probes. A minimum is decided by whichever run caught the quietest slice of the machine, and
+  that noise is several times the 10% the test is about; a sum over paired runs averages it away and gives both
+  paths the same sequence of machine states. The claim and its 10% are unchanged, and the test passed six runs in a
+  row on the machine that failed two of five with the minimum. The two timing tests also sit in a collection that
+  runs on its own (`[CollectionDefinition(DisableParallelization = true)]`), and the comparison carries
+  `Category=Timing`, which CI uses to run it in a second step without `--coverlet`: a timing test measured beside
+  137 others measures the suite, and instrumentation inflates the JSON path's per-object cost rather than the text
+  summary's - it has been seen at twice its isolated time while the text path barely moved. Everything else, the
+  large-spec generator budget included, is still measured with coverage on.
+- **"The Sonar analyzer is clean" is a gate now, not something a reader is asked to trust.**
+  `SonarAnalyzer.CSharp` has been part of the build since `1.5.0`, which is what makes a SonarCloud finding a
+  local warning - but a warning does not fail a run, so the next finding would have been a line nobody acted on.
+  CI now greps the build log for `: warning S<id>` and fails naming the rule. Both directions were checked
+  rather than assumed: an empty class planted in `SharpPortico.Runtime` fails the step with `S2094`, and the
+  tree as it stands reports none. The audit was done on the compiler's SARIF output (`-p:ErrorLog`) rather than
+  on the visible warnings, because SARIF also carries rules a build never prints: the two Sonar findings that
+  remain are `S1075` and `S2094`, each suppressed at its own site with the rule id and the reason beside it (the
+  `IsExternalInit` polyfill type is empty on purpose, and the minimal-API sample's own address *is* the demo),
+  and no Sonar rule is reported at Information level at all. That is also the limitation worth stating:
+  `dotnet build` surfaces warnings, so a rule whose default severity is a suggestion would be invisible to this
+  gate - which is why the suppression convention (rule id and reason at the site, never a project-wide
+  exclusion) is the half of the contract a grep cannot enforce.
+- **Publishing asks nuget.org whether the version is new, instead of letting `--skip-duplicate` pretend.** The
+  workflow triggers on a push to `main` that touches `src/**` or either props file, so a change that touches a
+  package input without moving `SharpPorticoProductVersion` used to publish nothing, exit 0, and read like a
+  release. A step now asks the feed for the version first: if it is already there the run says which number to
+  bump and skips the login and the push, and the summary says `Pushed: no`; if it is new, the publish below runs.
+  Both branches were checked against the live feed, not just written: `1.5.0` reports "already on the feed" and
+  `2.0.0` reports "new".
+- **A proxy configuration that cannot work is refused at startup, naming the setting, and two per-call copies are
+  gone.** `AddSharpPorticoProxyCore` now checks what the pipeline would otherwise use hours later: `BaseUrl` must
+  be an absolute URI (an empty one became a `UriFormatException` inside the first request), the three header and
+  metadata names must not be blank (a blank one became a `FormatException` in the first header write), and
+  `CacheTtl` cannot be negative (that became an `ArgumentOutOfRangeException` in the first cache write). In the same
+  pass `HttpRestClient` sizes its response buffer from the declared `Content-Length` instead of letting
+  `MemoryStream` double it, and `UlidClientKeyValidator` decodes a key through one Crockford lookup that the shape
+  check and the timestamp reader now share - they used to normalize and scan separately, with the alphabet's four
+  gaps owned twice. The analyzers shaped both: `S3267` refused the LINQ rewrite of the key loop (a `Span` loop is
+  what the JIT can index without an enumerator) and `CA2208` refused a `ParamName` that named a property instead of
+  a parameter, so the messages name the property and the exception names the argument.
+
+### Fixed
+- **A proxied call's audit line reported the client key as issued in the wrong month.** `UlidClientKeyValidator`
+  derives the issuance instant from a ULID's first ten characters - the 48-bit millisecond timestamp the format
+  starts with - and it did so with two errors that produced a plausible-looking date instead of an obviously
+  broken one. The decoded value was shifted right by eight bits, dividing the instant by 256 (which on its own
+  lands in March 1970), and a letter's base32 digit was computed as its distance from `A` rather than its
+  position in Crockford's alphabet, which omits `I`, `L`, `O` and `U` - so every letter after `I` was one to four
+  too high. A key issued on 2016-07-30 was reported as `ulid:2016-08-26T09:43:37Z`. The alphabet is now one
+  constant that the shape check and the decoder both read, so the two cannot disagree, and
+  `The_Issued_Timestamp_Is_Derived_From_The_Ulid_Prefix` pins the instant rather than the string's shape. It is
+  an audit line, so nothing about a call's behaviour changes - which is exactly why it survived: the format
+  looked right.
+
+## [2.0.0] - 2026-12-03
+
+### Changed
+- **The version is `2.0.0`.** Dropping a supported runtime is a breaking change, so the major number moves. Every
+  install line, the developer guide's current-version line, the two package readmes, the reference, the
+  diagnostics page and every chapter of the manual carry it, and CI checks the lines it can grep against
+  `Directory.Build.props`. The manual is rebuilt for this version (`docs/SharpPortico-Manual-2.0.0.pdf`), and
+  `build-manual.py` now reads `SharpPorticoProductVersion` from that file instead of repeating the number, so the
+  book cannot name a version the packages do not have.
+- **The product targets .NET 11 only.** `SharpPorticoNetTargetFrameworks` is `net11.0`, so `SharpPortico.Runtime`
+  and `SharpPortico.Cli` carry one framework instead of two, the suite runs once instead of twice, and the tool
+  package ships `tools/net11.0` alone. A consumer still on `net10.0` stays on `1.5.0`: this is a **breaking**
+  change, which is why the release that carries it is a major one. The generator and `SharpPortico.Abstractions`
+  stay on `netstandard2.0`, because that is the TFM Roslyn loads an analyzer on — so the package keeps loading
+  inside any consumer's compiler. Generated code is still C# 14, and
+  `GeneratedCodeCompilationTests` still compiles the emission at that language version (the test is renamed: the
+  reason is a consumer who pins `LangVersion`, not a `net10.0` consumer that no longer exists).
+- **Every dependency is on the newest release its constraints allow.** `Microsoft.CodeAnalysis.CSharp` and
+  `Microsoft.CodeAnalysis.Analyzers` `5.9.0` → `5.12.0`; `Grpc.Core.Api`, `Grpc.Net.Client` and
+  `Grpc.AspNetCore` `2.84.0` → `2.85.0`; the `Microsoft.Extensions.*` set and `System.Text.Json` `10.0.12` →
+  `11.0.0`; `System.CommandLine` `2.0.12` → `3.0.0`; `SonarAnalyzer.CSharp` `10.35.0.4138` → `10.38.0.16364`;
+  `Microsoft.NET.Test.Sdk` `18.10.1` → `18.12.0`; `xunit.runner.visualstudio` `4.0.0` → `4.0.1`;
+  `coverlet.collector` `10.1.0` → `10.1.1`. `Google.Protobuf` `3.36.2`, `Grpc.Core` `2.46.6` and `xunit`
+  `2.9.3` were already the newest release of their line. `Microsoft.OpenApi` `1.6.31` and `SharpYaml` `2.1.5`
+  stay where they are: they are loaded by Roslyn inside the consumer's compiler process, so "newest" there means
+  "what that host can load", and the reason beside each version in `Directory.Packages.props` says what the move
+  would cost (`3.11.1` and `3.18.0` are the newest releases).
+- **A package the .NET 11 framework already provides is no longer declared as a dependency.** The SDK prunes such
+  a `PackageReference` and says so (`NU1510`), which is the build pointing out that a library targeting `net11.0`
+  cannot need a separate copy of an assembly its consumer has by definition. `SharpPortico.Runtime` stopped
+  declaring `Caching.Abstractions`, `Configuration.Abstractions`, `DependencyInjection.Abstractions`,
+  `Logging.Abstractions` and `System.Text.Json`, and two samples stopped declaring `DependencyInjection` and
+  `Caching.Memory`; the code that uses those types is unchanged. `SharpPortico.Runtime` now declares four package
+  references instead of nine (`Google.Protobuf`, `Grpc.Core.Api`, `Caching.Memory`, `Http` — the last two stay
+  because they are not in `Microsoft.NETCore.App`), and the seven `NU1510` warnings that proved the point are gone
+  from the build.
+- **The gates and the documents name one runtime.** Both workflows set up `11.0.x` alone, the JSON-report and
+  `protoc` steps read `bin/Release/net11.0`, the native-AOT job publishes `-f net11.0`,
+  `check-tool-package.sh` installs `tools/net11.0` by name instead of iterating over two folders,
+  `consume-package.sh` builds its throwaway consumer on `net11.0` against the versions the packages ship, and
+  the manual, the reference and the developer guide say .NET 11 where they said "both". The documented CLI
+  commands drop `--framework`, which is only needed when there is more than one framework to run.
+- **The constitution is amended to `2.0.0`** (2026-12-03): the platform constraint names `net11.0` as the runtime
+  the product ships on and keeps the `netstandard2.0` rule and the C# 14 rule, so the two claims the release
+  depends on still have a gate behind them.
+
 ## [1.5.0] - 2026-10-17
 
 ### Added

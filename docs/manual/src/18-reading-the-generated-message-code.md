@@ -9,7 +9,7 @@ stops looking like magic.</p>
 Every message in the model becomes a `sealed partial class` implementing `Google.Protobuf.IMessage<T>`:
 
 ```csharp
-[global::System.CodeDom.Compiler.GeneratedCode("SharpPortico", "1.5.0")]
+[global::System.CodeDom.Compiler.GeneratedCode("SharpPortico", "2.1.0")]
 public sealed partial class Pet : global::Google.Protobuf.IMessage<Pet>
 {
     private static readonly global::Google.Protobuf.MessageParser<Pet> _parser = new(() => new Pet());
@@ -22,11 +22,10 @@ public sealed partial class Pet : global::Google.Protobuf.IMessage<Pet>
 
     public long Id { get; set; }
 
-    private string? _field_Name;
     public string Name
     {
-        get { return _field_Name ?? string.Empty; }
-        set { _field_Name = value; }
+        get => field ?? string.Empty;
+        set => field = value;
     }
 
     public StatusEnum Status { get; set; }
@@ -48,7 +47,7 @@ Three things are worth noticing before the details:
 | Model field | C# property |
 | --- | --- |
 | scalar, no presence | `public long Id { get; set; }` |
-| `string`, no presence | backing field + property whose getter returns `string.Empty` |
+| `string`, no presence | `field`-backed property whose getter returns `string.Empty` |
 | `bytes`, no presence | `public ByteString Body { get; set; } = null!;` |
 | message, no presence | `public Pet Owner { get; set; } = null!;` |
 | enum | `public StatusEnum Status { get; set; }` |

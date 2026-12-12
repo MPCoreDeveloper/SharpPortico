@@ -1,4 +1,4 @@
-# Reference — 1.5.0
+# Reference — 2.1.0
 
 The complete inventory of what this version ships: the packages, the ways a specification can be declared, every option,
 the generated surface, the runtime contracts and the CLI. Behaviour that needs an explanation rather than a listing lives
@@ -11,14 +11,14 @@ next to it: [mapping rules](SharpPortico.md#4-mapping-rules-summary), [presence]
 
 | Package | Version | Contents | Target frameworks |
 | --- | --- | --- | --- |
-| `SharpPortico.SourceGenerator` | 1.5.0 | the incremental generator under `analyzers/dotnet/cs` (and `lib/netstandard2.0`, for hand-wiring), with the bundled OpenAPI parser beside it | `netstandard2.0` — what Roslyn loads an analyzer on |
-| `SharpPortico.Runtime` | 1.5.0 | the AOT-safe runtime contracts the generated proxy links against | `net10.0`, `net11.0` |
-| `SharpPortico.Cli` | 1.5.0 | `dotnet sharpportico generate` — mapping preview, descriptor writer, JSON report | `net10.0`, `net11.0` (packed as a tool) |
+| `SharpPortico.SourceGenerator` | 2.1.0 | the incremental generator under `analyzers/dotnet/cs` (and `lib/netstandard2.0`, for hand-wiring), with the bundled OpenAPI parser beside it | `netstandard2.0` — what Roslyn loads an analyzer on |
+| `SharpPortico.Runtime` | 2.1.0 | the AOT-safe runtime contracts the generated proxy links against | `net11.0` |
+| `SharpPortico.Cli` | 2.1.0 | `dotnet sharpportico generate` — mapping preview, descriptor writer, JSON report | `net11.0` (packed as a tool) |
 
 `SharpPortico.Abstractions` (`[OpenApiToGrpc]`, `SharpPorticoOptions`) is not a package of its own: it is compiled into
 the analyzer package and shipped in `analyzers/dotnet/cs` beside the generator, so a consumer never adds it separately.
 
-Generated code compiles on both supported runtimes and is written in C# 14. The generator is `netstandard2.0` because a
+Generated code compiles on the supported runtime and is written in C# 14. The generator is `netstandard2.0` because a
 Roslyn analyzer has to be — which is also what makes it work in any consumer's compiler, whatever that consumer targets.
 
 ---
@@ -29,7 +29,7 @@ The document itself always comes from an **`AdditionalFiles`** item; the attribu
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="SharpPortico.SourceGenerator" Version="1.5.0" PrivateAssets="all" />
+  <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.0" PrivateAssets="all" />
   <AdditionalFiles Include="openapi/**/*.yaml" />
 </ItemGroup>
 ```
@@ -104,7 +104,7 @@ that reads them; it cannot be handed to the attribute, because an attribute argu
 | `ProxyClientKeyMode` | `None` | `None`, `Forward`, `Own` |
 | `ProxyAuditEnabled` | `false` | log one audit entry per call |
 
-### Declared, but not read by 1.5.0
+### Declared, but not read by 2.1.0
 
 These properties compile and are accepted, and the generator does not look at them: what they would configure is fixed.
 They are listed here rather than quietly described as working, because a consumer who sets one should know that nothing
@@ -112,7 +112,7 @@ changed.
 
 | Property | Fixed behaviour instead |
 | --- | --- |
-| `EmitGeneratedCodeAttribute` | `[GeneratedCode("SharpPortico", "1.5.0")]` is always emitted |
+| `EmitGeneratedCodeAttribute` | `[GeneratedCode("SharpPortico", "2.1.0")]` is always emitted |
 | `UseFileScopedNamespaces` | generated C# always uses a block-scoped `namespace { … }` |
 | `MessageNaming` | message members are always `PascalCase` |
 | `MethodNaming` | RPC methods are always `PascalCase` |
@@ -154,7 +154,7 @@ Every message implements `Google.Protobuf.IMessage<T>` by hand — no reflection
 | `int CalculateSize()`, `void WriteTo(CodedOutputStream)` | hand-written wire encoding |
 | `void MergeFrom(T)`, `void MergeFrom(CodedInputStream)` | merge and decode |
 
-`[GeneratedCode("SharpPortico", "1.5.0")]` is stamped on every generated type, so committed output or a stack trace
+`[GeneratedCode("SharpPortico", "2.1.0")]` is stamped on every generated type, so committed output or a stack trace
 names the generator version that produced it.
 
 ---
@@ -168,7 +168,7 @@ Only a project that hosts a generated `{Service}Proxy` needs this package; the g
 | --- | --- | --- |
 | `RestRequest` / `RestResponse` | readonly record structs | the verb, path, headers and body a proxy call sends, and the materialised answer it gets back |
 | `IRestClient` | interface | `RestResponse Send(RestRequest request)` — the whole transport, one call at a time |
-| `HttpRestClient` | sealed class | the `HttpClient`-backed implementation |
+| `HttpRestClient` | sealed class | the `HttpClient`-backed implementation; `compressRequests` gzips a request body when the host asks for it |
 | `IProxyCache` | interface | `Get` / `Set` a cached response by key |
 | `MemoryProxyCache` | sealed class | `IMemoryCache`-backed implementation |
 | `NullProxyCache` | sealed class | no caching, for a cache that must be switched off |
@@ -191,7 +191,7 @@ Only a project that hosts a generated `{Service}Proxy` needs this package; the g
 ## 6. CLI
 
 ```bash
-dotnet tool install -g SharpPortico.Cli --version 1.5.0
+dotnet tool install -g SharpPortico.Cli --version 2.1.0
 
 sharpportico generate SPEC [--out DIR|FILE] [--service-name NAME] [--namespace NS] [--format text|json]
 ```
@@ -234,11 +234,12 @@ one trailing newline, and identical between runs and between operating systems.
 
 | Claim | Where it is checked |
 | --- | --- |
-| the generator loads where Roslyn loads it (`netstandard2.0`) and generates for both runtimes | CI builds the solution and runs the suite on `net10.0` **and** `net11.0` |
+| the generator loads where Roslyn loads it (`netstandard2.0`) and generates for `net11.0` | CI builds the solution and runs the suite on `net11.0` |
 | a stranger can consume the package (analyzer discovered from `analyzers/dotnet/cs`, nothing added by hand) | `.github/scripts/consume-package.sh` installs the packed `.nupkg` into a throwaway project and builds it |
-| the tool package installs, runs, and answers on both frameworks | `.github/scripts/check-tool-package.sh` runs `tools/net10.0` and `tools/net11.0` by name |
+| the tool package installs, runs, and answers on the framework it carries | `.github/scripts/check-tool-package.sh` installs `tools/net11.0` by name and runs it |
 | every descriptor is valid protobuf | `.github/scripts/check-protos.sh` compiles each sample's with `protoc` |
-| the generated code is reflection-free | the `native-aot` job publishes the 3.1 sample as a native image, refuses a publish that left a managed assembly behind, and runs it to `SMOKE TEST PASSED` |
+| the generated code is reflection-free | the `native-aot` job publishes the 3.1 sample as a native image, refuses a publish that left a managed assembly behind, and runs it to `SMOKE TEST PASSED`; `SharpPortico.Runtime` additionally builds with `<IsAotCompatible>true</IsAotCompatible>`, so the AOT and trim analyzers (`IL2026`, `IL3050`, …) report a reflection or dynamic-code path in the pull request that adds it |
+| the emitted code is readable by every compiler a consumer may use | `GeneratedCodeCompilationTests` compiles the emission at `LanguageVersion.CSharp14` **and** `LanguageVersion.CSharp15` |
 | the JSON report is byte-identical across platforms | CI regenerates it on Linux and diffs it against the committed golden file |
 | the documented version is the packaged version | CI greps `Directory.Build.props` and every install line against it |
 

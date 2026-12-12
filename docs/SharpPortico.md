@@ -1,6 +1,6 @@
 # SharpPortico — Developer Guide
 
-SharpPortico is an **incremental source generator** (C# 14, running on .NET 10 and .NET 11) that converts OpenAPI 3.0/3.1 specs (YAML/JSON) into production-ready **gRPC services, protobuf messages and modern C# clients** at compile time. It is fully **reflection-free and NativeAOT-safe**.
+SharpPortico is an **incremental source generator** (C# 14, running on .NET 11) that converts OpenAPI 3.0/3.1 specs (YAML/JSON) into production-ready **gRPC services, protobuf messages and modern C# clients** at compile time. It is fully **reflection-free and NativeAOT-safe**.
 
 The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local .NET apps call a generated gRPC service, while the server forwards to a legacy REST API (with X-Api-Key / OAuth2 outbound auth and an optional response cache).
 
@@ -16,7 +16,7 @@ The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local
 | `SharpPortico.Runtime` | AOT-safe runtime helpers incl. the proxy pipeline (`IRestClient`, `IProxyCache`, `IKeyProvider`, `IClientKeyValidator`, audit) |
 | `SharpPortico.Cli` | `dotnet sharpportico generate` — spec preview/validation: what the mapping makes of a spec, and the `.proto` descriptor a build of it would embed |
 
-> All packages carry the SharpPortico logo icon and a short NuGet readme (see `src/*/README.md`). Current version: **1.5.0**, defined once in `Directory.Build.props` (`SharpPorticoProductVersion`) — see [CHANGELOG](../CHANGELOG.md). It is a minor release over `1.4.0`: a nullable scalar now becomes a proto3 `optional` field with presence members ([presence](presence.md)), and nothing that mapped before maps differently.
+> All packages carry the SharpPortico logo icon and a short NuGet readme (see `src/*/README.md`). Current version: **2.1.0**, defined once in `Directory.Build.props` (`SharpPorticoProductVersion`) — see [CHANGELOG](../CHANGELOG.md). It is a minor release over `2.0.0`: the generated code, the runtime API and every mapping rule are unchanged, so upgrading is a version number and nothing else. What moved is underneath — YAML is read by this repository now (SharpYaml `3.18.0`, which `Microsoft.OpenApi.YamlReader` cannot load beside), the toolchain names C# 15 instead of `preview`, and the AOT/trim analyzers run on `SharpPortico.Runtime` in every build. Two changes are worth knowing before you upgrade: `HttpRestClient` takes an optional `compressRequests`, and `AddSharpPorticoProxyCore` refuses a configuration that cannot work at registration instead of letting the first call fail. The `net11.0` requirement is unchanged since `2.0.0`, so a project still on `net10.0` stays on `1.5.0`. The survey behind those decisions is [docs/research/csharp15-dotnet11.md](research/csharp15-dotnet11.md).
 
 ---
 
@@ -28,12 +28,27 @@ The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local
                     ReferenceOutputAssembly="false"
                     OutputItemType="Analyzer"
                     PrivateAssets="all" />
+  <!-- The parser, and the closure it loads: Roslyn resolves an analyzer's dependencies from the folder it
+       found the analyzer in, which is what a NuGet package's analyzers/dotnet/cs folder does by itself. -->
   <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.dll" />
-  <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.OpenApi.Readers.dll" />
   <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpYaml.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Text.Json.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Text.Encodings.Web.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)Microsoft.Bcl.AsyncInterfaces.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Buffers.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Memory.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Numerics.Vectors.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Runtime.CompilerServices.Unsafe.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Threading.Tasks.Extensions.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.IO.Pipelines.dll" />
+  <Analyzer Include="$(SharpPorticoGeneratorOutDir)System.Collections.Immutable.dll" />
   <Analyzer Include="$(SharpPorticoGeneratorOutDir)SharpPortico.Abstractions.dll" />
 </ItemGroup>
 ```
+
+> The samples do the same through a target that registers every DLL in that folder except the compiler's own and
+> the generator itself (see `AddGeneratorDependencies` in `samples/*/*.csproj`), so a dependency added to the
+> package cannot be forgotten here one at a time.
 
 Declare the spec **either** via an assembly attribute **or** `<AdditionalFiles>`:
 
@@ -181,13 +196,13 @@ The ids, their exact messages and the fix for each are in [diagnostics](diagnost
 
 ```bash
 # What the mapping makes of the spec: service, namespace, package, RPC surface, message/enum counts, diagnostics
-dotnet run --project src/SharpPortico.Cli --framework net10.0 -- generate openapi/petstore.yaml
+dotnet run --project src/SharpPortico.Cli -- generate openapi/petstore.yaml
 
 # The same result as one document, for a CI job that must not parse text
-dotnet run --project src/SharpPortico.Cli --framework net10.0 -- generate openapi/petstore.yaml --format json
+dotnet run --project src/SharpPortico.Cli -- generate openapi/petstore.yaml --format json
 
 # And the descriptor the generator would embed, as a file
-dotnet run --project src/SharpPortico.Cli --framework net10.0 -- generate openapi/petstore.yaml --out out/
+dotnet run --project src/SharpPortico.Cli -- generate openapi/petstore.yaml --out out/
 ```
 
 | Option | Effect |
@@ -266,7 +281,7 @@ that a step failed:
     jq -e '.service.name == "PetstoreService"' report.json
 ```
 
-The `--framework` is only needed because the CLI multi-targets (`net10.0` / `net11.0`); `dotnet tool install -g SharpPortico.Cli --version 1.5.0` gives you `sharpportico generate` without it. `1.5.0` is a stable release, so a bare install resolves this same build — the version is still pinned in this guide so that the guide and the package it explains cannot drift apart.
+The CLI targets `net11.0` only, so no `--framework` is needed; `dotnet tool install -g SharpPortico.Cli --version 2.1.0` gives you `sharpportico generate` without it. `2.1.0` is a stable release, so a bare install resolves this same build — the version is still pinned in this guide so that the guide and the package it explains cannot drift apart.
 
 ---
 
@@ -289,7 +304,7 @@ TOTAL REST calls: 4 (expected 4)
 - **NativeAotExample** — the OpenAPI **3.1** sample, and the AOT proof: a 3.1 contract that uses the constructs the 3.0 reader cannot read (`type` arrays, `const`, `prefixItems`, `contentEncoding: base64`, a numeric `exclusiveMinimum`, `$defs`, `webhooks`, `jsonSchemaDialect`), published as a **native image** and driven end to end in one process — the generated `Grpc.Core` server and the generated client:
 
 ```bash
-dotnet publish samples/NativeAotExample -c Release -f net10.0 -r win-x64
+dotnet publish samples/NativeAotExample -c Release -f net11.0 -r win-x64
 ```
 
 ```

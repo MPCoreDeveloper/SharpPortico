@@ -8,7 +8,7 @@
 
 SharpPortico is a compile-time source generator that converts OpenAPI specifications (YAML or JSON) into production-quality gRPC services, protobuf messages, and modern C# 14 client/server code — zero reflection, NativeAOT-safe, fully AOT compatible. An optional **proxy mode** turns it into a gRPC↔REST gateway for legacy REST APIs.
 
-Runs on **.NET 10 and .NET 11**. The generator itself is `netstandard2.0`, which is what Roslyn loads analyzers on, so it works in a consumer's compiler whatever that consumer targets; the generated code is emitted in C# 14 and compiles on both.
+Runs on **.NET 11**. The generator itself is `netstandard2.0`, which is what Roslyn loads analyzers on, so it works in a consumer's compiler whatever that consumer targets; the generated code is emitted in C# 14 and compiles on that language version too.
 
 ![SharpPortico](docs/assets/SharpPortico.jpg)
 
@@ -185,7 +185,7 @@ SharpPortico/
 ## CLI
 
 ```bash
-dotnet tool install -g SharpPortico.Cli --version 1.5.0
+dotnet tool install -g SharpPortico.Cli --version 2.1.0
 
 # What the mapping makes of the spec: service, namespace, package, RPC surface, counts, diagnostics
 sharpportico generate openapi/petstore.yaml

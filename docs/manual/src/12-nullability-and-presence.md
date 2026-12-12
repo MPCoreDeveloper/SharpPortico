@@ -8,7 +8,7 @@ are the same on the wire. SharpPortico restores the distinction the contract ask
 
 For `retries: { type: integer, nullable: true }`:
 
-| Situation | Before 1.5.0 | 1.5.0 |
+| Situation | Before 1.5.0 | 1.5.0 and later |
 | --- | --- | --- |
 | JSON/C# value is `null` | `Retries = 0`, indistinguishable from `0` | `HasRetries == false`, `Retries` reads `0` |
 | value is `0` | `Retries = 0` | `HasRetries == true`, `Retries == 0` |

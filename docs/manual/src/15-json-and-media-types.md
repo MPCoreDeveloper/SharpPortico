@@ -28,7 +28,7 @@ JSON and protobuf agree on more than they disagree:
 
 | JSON Schema | Protobuf |
 | --- | --- |
-| object with `properties` | message; an inline object under a property is not emitted in 1.5.0 (chapter 17) |
+| object with `properties` | message; an inline object under a property is not emitted in 2.1.0 (chapter 17) |
 | array | repeated field |
 | string / number / boolean | scalar |
 | nested object reached through `$ref` | message (inline objects are not emitted; chapter 17) |
@@ -77,7 +77,7 @@ There is a sharper limit for free-form data. The gateway's JSON helpers are gene
 model, and `google.protobuf.Struct` and `google.protobuf.Value` are not model messages: a proxy generated for
 a contract containing either references a serializer that does not exist, and the generated file does not
 compile. A contract with free-form objects or unions can use the messages, the server and the client, but not
-proxy mode in 1.5.0. Chapter 17 records this with the other losses.
+proxy mode in 2.1.0. Chapter 17 records this with the other losses.
 
 ## Binary over gRPC
 

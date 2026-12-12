@@ -5,21 +5,21 @@ using the petstore contract that ships in `samples/`. Every file shown is a file
 
 ## 1. The project
 
-The generator is a NuGet package and a compiler extension, so a normal SDK project is enough. `net10.0` is
-used here; the generator itself targets `netstandard2.0` and loads into the compiler on either supported
-runtime.
+The generator is a NuGet package and a compiler extension, so a normal SDK project is enough. `net11.0` is
+used here, which is the runtime the product ships on; the generator itself targets `netstandard2.0` and loads
+into the compiler on that runtime.
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="SharpPortico.SourceGenerator" Version="1.5.0" PrivateAssets="all" />
+    <PackageReference Include="SharpPortico.SourceGenerator" Version="2.1.0" PrivateAssets="all" />
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Grpc.Core" />
     <PackageReference Include="Grpc.Core.Api" />
@@ -142,7 +142,7 @@ dotnet build
 Two files appear in the compiler's generated-output directory, and they are the whole story:
 
 ```text
-obj/Debug/net10.0/generated/SharpPortico.SourceGenerator/
+obj/Debug/net11.0/generated/SharpPortico.SourceGenerator/
   SharpPortico.Generator.SharpPorticoGenerator/
     petstore.g.cs        messages, service, client, server base, DI
     petstore.proto.cs    PetServiceProto.Text, the descriptor as a const

@@ -10,7 +10,7 @@ gives the rule for each, and the two places where a repeated field cannot say wh
 | --- | --- |
 | `$ref` to an object schema | `repeated <Message> <name>` |
 | `$ref` to an enumeration schema | `repeated <Enum> <name>` |
-| inline object with properties | a repeated field named after the property; the nested message is not emitted in 1.5.0 — use `$ref` (see below) |
+| inline object with properties | a repeated field named after the property; the nested message is not emitted in 2.1.0 — use `$ref` (see below) |
 | inline object without properties | `repeated google.protobuf.Struct <name>` |
 | inline `enum` | `repeated <PropertyName>Enum <name>` |
 | `type: string` / `integer` / … | `repeated string` / `int32` / … |
@@ -58,7 +58,7 @@ Widget:
           id: { type: string }
 ```
 
-The mapper derives a message named `Children` for that element. In 1.5.0 that message is not added to the
+The mapper derives a message named `Children` for that element. In 2.1.0 that message is not added to the
 emitted model, so the `repeated Children children` field points at a type the descriptor and the C# file do
 not contain. The generated code does not compile.
 

@@ -66,9 +66,21 @@ BUILD = ROOT / "build"
 CSS = ROOT / "manual.css"
 LOGO = DOCS / "assets" / "SharpPortico.jpg"
 
-VERSION = "1.5.0"
+def product_version() -> str:
+    """The one version, read from the file that defines it rather than repeated here."""
+    props = REPO / "Directory.Build.props"
+    found = re.search(
+        r"<SharpPorticoProductVersion>([^<]+)</SharpPorticoProductVersion>",
+        props.read_text(encoding="utf-8"),
+    )
+    if not found:
+        sys.exit(f"no SharpPorticoProductVersion in {props}")
+    return found.group(1).strip()
+
+
+VERSION = product_version()
 PRODUCT = "SharpPortico"
-MANUAL_TITLE = "SharpPortico 1.5.0 — The Manual"
+MANUAL_TITLE = f"SharpPortico {VERSION} — The Manual"
 
 LANGUAGE_LABELS = {
     "csharp": "C#",
@@ -202,7 +214,7 @@ def cover_html() -> str:
   {image}
   <h1 class="title">The SharpPortico<br />Manual</h1>
   <div class="rule"></div>
-  <div class="version">Version {VERSION} &middot; .NET 10</div>
+  <div class="version">Version {VERSION} &middot; .NET 11</div>
   <p class="subtitle">OpenAPI contracts, turned into protobuf messages, gRPC services,
   generated C# clients and a REST gateway &mdash; at build time, with no reflection.</p>
   <ul class="promise">

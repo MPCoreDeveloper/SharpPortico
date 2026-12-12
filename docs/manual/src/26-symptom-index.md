@@ -22,7 +22,7 @@ full.</p>
 | `CS0019` / `CS1061` in `{Service}Proxy` | a `bytes` or repeated scalar at the top level of a request | 23 |
 | `CS0246: google.protobuf.Struct` | the generated message references a well-known type but `Google.Protobuf` is not referenced | 3 |
 | `CS0246: {Service}Base` | `EmitServer=false`, but the contract still emits both `BindService` overloads | 3 |
-| `AD0001` from the generator | an emit-stage failure; `SP3000` is declared but not raised in 1.5.0 | 25 |
+| `AD0001` from the generator | an emit-stage failure; `SP3000` is declared but not raised in 2.1.0 | 25 |
 
 The first row is worth checking before anything else. A source generator runs only over files the project gives
 it: an `AdditionalFiles` item in the `.csproj`, or an `[assembly: OpenApiToGrpc("path")]` attribute. A file that
@@ -44,7 +44,7 @@ is merely present in the repository is not an input.
 | `ResourceExhausted` on a large message | the channel or server message-size limit, not the contract | 20 |
 | A body field missing at the legacy service | the proxy only sends a message field named `Body`, as JSON | 22 |
 | A query parameter has the wrong name | the proxy sends the C# field name (`PetId`), not the OpenAPI name (`petId`) | 22 |
-| `CS0246` for an inline object type (for example `Dims`) | 1.5.0 names inline object messages but does not emit them | declare a named component and use `$ref` | 17 |
+| `CS0246` for an inline object type (for example `Dims`) | 2.1.0 names inline object messages but does not emit them | declare a named component and use `$ref` | 17 |
 | A response property never fills | the JSON key is not the exact proto name (`pet_id`) | 23 |
 
 ## Two symptoms that look like generator bugs

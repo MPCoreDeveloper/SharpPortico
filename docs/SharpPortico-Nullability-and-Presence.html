@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SharpPortico — Nullability and Presence</title>
+<style>
+  :root{
+    --ink:#111827; --muted:#5c6779; --faint:#8b95a5;
+    --line:#e2e6ee; --line-strong:#cbd2de;
+    --navy:#0f2038; --teal:#0e6f6b; --teal-soft:#eaf5f4;
+    --amber:#9a3412; --amber-soft:#fdf2e8;
+    --green:#15603b; --green-soft:#ecf6f0;
+    --code-bg:#f7f9fb; --code-ink:#1f2937;
+    --mono:"Cascadia Mono","Cascadia Code",Consolas,"Courier New",monospace;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-print-color-adjust:exact; print-color-adjust:exact;}
+  body{
+    margin:0; background:#fff; color:var(--ink);
+    font-family:var(--sans); font-size:10.4pt; line-height:1.58;
+    font-feature-settings:"kern" 1,"liga" 1;
+  }
+  @page{ size:A4; margin:15mm 14mm 16mm 14mm; }
+
+  /* ---------- cover ---------- */
+  .cover{
+    margin:0 0 16px; padding:22px 24px 20px; border-radius:14px; color:#fff;
+    background:linear-gradient(135deg,#0f2038 0%,#123652 55%,#0e6f6b 100%);
+    break-inside:avoid;
+  }
+  .cover .brandrow{display:flex; align-items:center; gap:11px; margin-bottom:16px}
+  .mark{
+    width:32px;height:32px;border-radius:9px;flex:0 0 32px;
+    background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.3);
+    display:flex;align-items:center;justify-content:center;
+    font:600 12.5px/1 var(--mono); letter-spacing:.5px; color:#fff;
+  }
+  .brandtxt{font-size:9.4pt; letter-spacing:.16em; text-transform:uppercase; color:#c6d8e4}
+  .brandtxt b{display:block; font-size:10.4pt; letter-spacing:.02em; text-transform:none; color:#fff; font-weight:600}
+  .cover h1{margin:0 0 8px; font-size:25pt; line-height:1.14; font-weight:650; letter-spacing:-.015em;}
+  .cover .sub{margin:0; font-size:10.8pt; line-height:1.5; color:#d5e4ee; max-width:150mm}
+  .cover .sub code{background:rgba(255,255,255,.13); border-color:rgba(255,255,255,.22); color:#fff}
+  .metagrid{
+    display:grid; grid-template-columns:repeat(3,1fr); gap:9px 14px;
+    margin-top:18px; padding-top:14px; border-top:1px solid rgba(255,255,255,.22);
+  }
+  .metagrid div{font-size:8.6pt; letter-spacing:.1em; text-transform:uppercase; color:#9fbccd}
+  .metagrid span{display:block; margin-top:2px; font-size:9.9pt; letter-spacing:0; text-transform:none; color:#fff}
+
+  /* ---------- structure ---------- */
+  h2{
+    font-size:14.2pt; font-weight:650; letter-spacing:-.01em; margin:22px 0 8px;
+    padding-bottom:5px; border-bottom:1.5px solid var(--line-strong);
+    break-after:avoid; break-inside:avoid;
+  }
+  h2 .num{
+    display:inline-block; min-width:20px; margin-right:8px; padding:1px 6px 2px;
+    border-radius:6px; background:var(--navy); color:#fff;
+    font:600 9pt/1.4 var(--mono); vertical-align:2px;
+  }
+  h3{font-size:10.9pt; font-weight:650; margin:16px 0 6px; break-after:avoid}
+  h3 .tag{
+    font:600 7.8pt/1 var(--mono); letter-spacing:.08em; text-transform:uppercase;
+    color:var(--teal); background:var(--teal-soft); border-radius:4px;
+    padding:2px 5px; margin-right:7px; vertical-align:1px;
+  }
+  p{margin:0 0 8px}
+  .lede{font-size:11pt; color:#33405a}
+  .small{font-size:9.2pt; color:var(--muted)}
+  ul,ol{margin:0 0 9px; padding-left:17px}
+  li{margin:0 0 3px}
+  strong{font-weight:640}
+
+  code{
+    font-family:var(--mono); font-size:8.9pt; background:#f1f4f8;
+    border:1px solid #e3e8ef; border-radius:4px; padding:.5px 3.5px;
+    overflow-wrap:anywhere;
+  }
+  .ref{color:#0b3f5c; background:#eef5fa; border-color:#d6e6f2; white-space:nowrap; font-size:8.3pt}
+
+  /* ---------- verdict ---------- */
+  .verdict{border:1px solid var(--line-strong); border-radius:12px; overflow:hidden; margin:0 0 14px; break-inside:avoid}
+  .verdict .head{
+    background:var(--navy); color:#fff; padding:8px 14px;
+    font:600 9pt/1.4 var(--mono); letter-spacing:.12em; text-transform:uppercase;
+  }
+  .verdict .row{
+    display:grid; grid-template-columns:1fr 62px; gap:12px;
+    padding:10px 14px; border-top:1px solid var(--line); align-items:baseline;
+  }
+  .verdict .row:nth-child(odd){background:#fbfcfe}
+  .verdict .q{font-size:10.2pt; font-weight:560}
+  .verdict .q em{color:var(--muted); font-style:normal; font-size:9.4pt; display:block; margin-top:2px}
+  .badge{justify-self:end; align-self:start; text-align:center; border-radius:5px; font:700 8.4pt/1 var(--mono); letter-spacing:.1em; padding:5px 0 6px; width:58px}
+  .badge.no{color:#fff; background:#b3352b}
+  .badge.yes{color:#fff; background:var(--green)}
+  .conclusion{margin:0; padding:11px 14px; background:var(--teal-soft); border-left:3px solid var(--teal); font-size:10.2pt}
+
+  /* ---------- tables ---------- */
+  table{width:100%; border-collapse:collapse; margin:4px 0 12px; font-size:9.3pt; break-inside:auto}
+  thead th{
+    text-align:left; font:600 8.1pt/1.3 var(--sans); letter-spacing:.09em;
+    text-transform:uppercase; color:var(--muted); padding:0 8px 5px 0;
+    border-bottom:1.5px solid var(--line-strong);
+  }
+  tbody td{padding:6px 8px 6px 0; border-bottom:1px solid var(--line); vertical-align:top}
+  tbody tr:last-child td{border-bottom:none}
+  td.n, th.n{width:20px; color:var(--faint); font:600 8.4pt/1.6 var(--mono)}
+  .cellref{font-family:var(--mono); font-size:8.1pt; color:#0b3f5c; overflow-wrap:anywhere}
+  .cellref b{color:#0f2038}
+  .ok{color:var(--green); font-weight:640}
+  .no{color:#a03427; font-weight:640}
+
+  /* ---------- code ---------- */
+  .code{margin:6px 0 12px; border:1px solid var(--line-strong); border-radius:9px; overflow:hidden; break-inside:avoid; background:var(--code-bg)}
+  .code .bar{
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+    padding:5px 11px; background:#eef2f7; border-bottom:1px solid var(--line-strong);
+    font:600 8.1pt/1.4 var(--mono); color:#33405a;
+  }
+  .code .bar .src{color:var(--faint); font-weight:400}
+  .code pre{margin:0; padding:9px 12px 10px; overflow-x:auto; font:8.7pt/1.62 var(--mono); color:var(--code-ink); white-space:pre; tab-size:4}
+  .code pre .c{color:#6b7d8f; font-style:italic}
+  .code pre .k{color:#9c2f6b}
+  .code pre .s{color:#2f6b3a}
+  .mk{color:#b3352b; font-weight:700}
+  .markline{background:#fff4e8; display:block; margin:0 -12px; padding:0 12px}
+
+  /* ---------- callouts ---------- */
+  .note,.warn{padding:9px 12px; border-radius:9px; margin:6px 0 12px; font-size:9.6pt; break-inside:avoid; border:1px solid; line-height:1.5}
+  .note{background:var(--teal-soft); border-color:#c3e2df}
+  .warn{background:var(--amber-soft); border-color:#f0d7bf}
+  .note .lbl,.warn .lbl{display:block; font:700 7.9pt/1.4 var(--mono); letter-spacing:.11em; text-transform:uppercase; margin-bottom:3px}
+  .note .lbl{color:var(--teal)} .warn .lbl{color:var(--amber)}
+
+  /* ---------- findings & options ---------- */
+  .finding{border:1px solid var(--line-strong); border-left:3px solid var(--amber); border-radius:0 9px 9px 0; padding:10px 13px; margin:0 0 12px; break-inside:avoid}
+  .finding h3{margin:0 0 4px}
+  .finding h3 .fno{font:700 8.4pt/1 var(--mono); color:#fff; background:var(--amber); border-radius:4px; padding:3px 5px; margin-right:7px; vertical-align:1px}
+  .finding p:last-child{margin-bottom:0}
+  .opts{display:grid; gap:10px; margin:6px 0 12px}
+  .opt{border:1px solid var(--line-strong); border-radius:10px; padding:11px 13px; break-inside:avoid; background:#fff}
+  .opt .top{display:flex; justify-content:space-between; align-items:baseline; gap:10px; margin-bottom:5px}
+  .opt .name{font-size:10.4pt; font-weight:650}
+  .opt .name span{font:700 8.4pt/1 var(--mono); color:var(--teal); margin-right:6px}
+  .chips{display:flex; gap:5px; flex-wrap:wrap}
+  .chip{font:600 7.6pt/1 var(--mono); letter-spacing:.06em; text-transform:uppercase; border-radius:4px; padding:3px 5px; background:#eef2f7; color:#3d4b60; white-space:nowrap}
+  .chip.hi{background:#fbe9e7; color:#a03427}
+  .chip.md{background:#fdf1e0; color:#8a5310}
+  .chip.lo{background:var(--green-soft); color:var(--green)}
+  .opt p{margin:0 0 5px; font-size:9.5pt}
+  .opt p:last-child{margin-bottom:0}
+  .colophon{margin-top:18px; padding-top:10px; border-top:1px solid var(--line); font-size:8.5pt; color:var(--faint); display:flex; flex-wrap:wrap; justify-content:space-between; gap:4px 18px}
+  .avoid{break-inside:avoid}
+
+  /* ---------- print ---------- */
+  @media print{
+    tbody tr{break-inside:avoid}
+    .code pre{white-space:pre-wrap; overflow-x:visible}
+    .cover{break-after:auto}
+    .newpage{break-before:page}
+    a{color:inherit; text-decoration:none}
+  }
+</style>
+</head>
+<body>
+<header class="cover">
+  <div class="brandrow">
+    <div class="mark">SP</div>
+    <div class="brandtxt">
+      <b>SharpPortico</b>
+      OpenAPI → gRPC for .NET
+    </div>
+  </div>
+  <h1>Nullable properties, proto3 presence,<br>and the REST gateway</h1>
+  <p class="sub">
+    How <code>nullable: true</code>, <code>required</code> and 3.1 type unions reach the generated
+    <code>.proto</code> — and whether an absent <code>int</code> can still be told apart from a real
+    <code>0</code> once the REST/JSON proxy is in the path.
+  </p>
+  <div class="metagrid">
+    <div>Repository<span>MPCoreDeveloper/SharpPortico</span></div>
+    <div>Commit<span>a0a11d0</span></div>
+    <div>Product version<span>1.4.0</span></div>
+    <div>Scope<span>Mapping, Proto &amp; Proxy emitters</span></div>
+    <div>Date<span>October 2026</span></div>
+    <div>Basis<span>Source reading + generated output</span></div>
+  </div>
+</header>
+
+<section>
+  <h2><span class="num">1</span>The short answer</h2>
+
+  <div class="verdict">
+    <div class="head">Three questions, three no's</div>
+    <div class="row">
+      <div class="q">Does a nullable scalar become proto3 <code>optional</code>?
+        <em>The keyword that would give the field explicit presence.</em></div>
+      <div class="badge no">NO</div>
+    </div>
+    <div class="row">
+      <div class="q">Does it become a <code>google.protobuf.Int32Value</code> / <code>StringValue</code> wrapper?
+        <em>The other protobuf idiom for "absent or value".</em></div>
+      <div class="badge no">NO</div>
+    </div>
+    <div class="row">
+      <div class="q">Over the REST gateway, is an absent <code>int</code> distinguishable from a real <code>0</code>?
+        <em>Three distinct JSON inputs: key absent, explicit <code>null</code>, genuine zero.</em></div>
+      <div class="badge no">NO</div>
+    </div>
+    <p class="conclusion">
+      <strong>Nullable scalars have implicit presence.</strong> The mapping carries the JSON <em>type</em>,
+      not the <em>nullability</em>: <code>nullable: true</code>, <code>required: [...]</code> and 3.1's
+      <code>type: [integer, "null"]</code> all collapse onto the same plain singular field. Presence survives
+      only for message-typed fields, <code>repeated</code> fields, and schemas explicitly marked
+      <code>x-sharpportico-json-value</code>.
+    </p>
+  </div>
+
+  <p class="lede">
+    Everything below is anchored to the source at the commit above. Section&nbsp;2 shows where the decision is
+    made, section&nbsp;3 shows a live spec going in and the generated output coming out, section&nbsp;4 walks
+    the directions data can take through the gateway, and sections&nbsp;7 and&nbsp;8 price the ways to change any
+    of it.
+  </p>
+</section>
+
+<section>
+  <h2><span class="num">2</span>Where the decision is made</h2>
+
+  <p>
+    There is no single "drop the nullability" line to point at; the information is never picked up in the
+    first place, so the model has nothing to render. Five sites, in the order a property travels through them:
+  </p>
+
+  <table>
+    <thead>
+      <tr><th class="n">#</th><th style="width:33%">Site (file : lines)</th><th style="width:29%">What it does</th><th>Effect</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="n">1</td>
+        <td><span class="cellref"><b>src/SharpPortico.<br>SourceGenerator/<br>Model/GrpcModel.cs:50-57</b></span></td>
+        <td><span class="cellref">record FieldModel(<br>&nbsp;&nbsp;Name, ProtoName, Number,<br>&nbsp;&nbsp;Kind, CsType, TypeName?,<br>&nbsp;&nbsp;IsRepeated)</span></td>
+        <td>No presence member — no <code>IsOptional</code>, no <code>IsRequired</code>. Nothing downstream
+            <em>can</em> emit <code>optional</code>.</td>
+      </tr>
+      <tr>
+        <td class="n">2</td>
+        <td><span class="cellref"><b>Mapping/SchemaMapper.cs:387-450</b></span></td>
+        <td><span class="cellref">MapProperty(…)<br>→ JSON value · $ref · array ·<br>enum · object · scalar</span></td>
+        <td>Dispatches on shape only. <code>schema.Nullable</code> is never read, and the enclosing schema's
+            <code>required</code> list is never read either.</td>
+      </tr>
+      <tr>
+        <td class="n">3</td>
+        <td><span class="cellref"><b>Mapping/SchemaMapper.cs:544-562</b></span></td>
+        <td><span class="cellref">MapScalarField(…)<br>→ ResolveScalarKind(schema)</span></td>
+        <td>Builds the field from <code>Kind</code> + <code>CsType</code> alone; nullability has no input that
+            could influence the result.</td>
+      </tr>
+      <tr>
+        <td class="n">4</td>
+        <td><span class="cellref"><b>Mapping/OpenApi31Downgrade.cs<br>:471-478</b></span></td>
+        <td><span class="cellref">if (declared.Count == 1)<br>{ Set(schema, "type", …); return; }</span></td>
+        <td>For 3.1 input, <code>type: [integer, "null"]</code> is folded back to <code>integer</code>
+            <em>before</em> the mapper sees it — the union's only non-null branch wins.</td>
+      </tr>
+      <tr>
+        <td class="n">5</td>
+        <td><span class="cellref"><b>Emit/ProtoEmitter.cs:126-127</b></span></td>
+        <td><span class="cellref">var keyword =<br>&nbsp;&nbsp;f.IsRepeated ?<br>&nbsp;&nbsp;"repeated " : "";</span></td>
+        <td>The only label the emitter ever writes. <code>repeated</code> keeps presence (via
+            <code>Count</code>); everything else is a bare field.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    Two further sites show the choice was deliberate rather than an oversight — and that the wrapper machinery
+    exists but is never triggered:
+  </p>
+
+  <div class="code">
+    <div class="bar"><span>Mapping/OpenApi31Downgrade.cs:442-446</span><span class="src">comment on the type-array rewrite</span></div>
+<pre><span class="c">// type: [string, "null"] is what 3.1 writes where 3.0 wrote</span>
+<span class="c">// nullable: true, and it names a single type, so it maps as that type:</span>
+<span class="c">// proto3 has no null for a scalar, and the default value its field</span>
+<span class="c">// already has is the closest thing to one. A union of several types</span>
+<span class="c">// has no protobuf type that holds it, but it does have</span>
+<span class="c">// google.protobuf.Value …</span></pre>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span>Emit/ProtoEmitter.cs:10-40</span><span class="src">WellKnownTypeImports — wrapper plumbing, never used</span></div>
+<pre><span class="k">private const string</span> WrappersImport = <span class="s">"google/protobuf/wrappers.proto"</span>;
+
+<span class="k">private static readonly</span> Dictionary&lt;<span class="k">string</span>, <span class="k">string</span>&gt; WellKnownTypeImports = <span class="k">new</span>(…)
+{
+    [<span class="s">"google.protobuf.BoolValue"</span>]   = WrappersImport,
+    [<span class="s">"google.protobuf.Int32Value"</span>]  = WrappersImport,
+    [<span class="s">"google.protobuf.StringValue"</span>] = WrappersImport,
+    <span class="c">// … Int64Value, UInt32Value, UInt64Value, FloatValue, DoubleValue, BytesValue</span>
+};</pre>
+  </div>
+
+  <div class="note">
+    <span class="lbl">Net effect</span>
+    The emitter can render a wrapper field and add the correct import for it; the mapper simply never produces
+    a wrapper type name. That is the whole gap — the plumbing is ready, the decision is not made.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">3</span>Live evidence, end to end</h2>
+
+  <p>
+    The spec below was written to isolate exactly this question: one required <code>int32</code>, one nullable
+    <code>int32</code>, a nullable string and date, and a nullable <code>$ref</code>. It was run through the
+    CLI's <code>generate</code> command (Appendix&nbsp;A), so every snippet in this section is output, not a
+    mock-up.
+  </p>
+
+  <h3><span class="tag">3.1</span>Input — <span class="ref">presence.yaml</span></h3>
+  <div class="code">
+    <div class="bar"><span>components.schemas.Thing</span><span class="src">OpenAPI 3.0.3</span></div>
+<pre><span class="t">Thing</span>:
+  type: object
+  required: [id, count]
+  properties:
+    id:      { type: string }
+    count:   { type: integer, format: int32 }                      <span class="c"># required</span>
+    note:    { type: string,  nullable: true }                      <span class="c"># nullable</span>
+    retries: { type: integer, format: int32, nullable: true }       <span class="c"># nullable</span>
+    created: { type: string,  format: date-time, nullable: true }   <span class="c"># nullable</span>
+    owner:
+      nullable: true
+      allOf:
+        - $ref: '#/components/schemas/Owner'                        <span class="c"># nullable $ref</span></pre>
+  </div>
+
+  <h3><span class="tag">3.2</span>Output — the emitted descriptor</h3>
+  <div class="code">
+    <div class="bar"><span>presence.proto</span><span class="src">verbatim; the inline comments are ours</span></div>
+<pre>syntax = "proto3";
+
+message <span class="t">Thing</span>
+{
+    string id = 1;       <span class="c">// required</span>
+    int32 count = 2;     <span class="c">// required</span>
+    string note = 3;     <span class="c">// nullable</span>
+    int32 retries = 4;   <span class="c">// nullable</span>
+    string created = 5;  <span class="c">// nullable, date-time → string</span>
+    string owner = 6;    <span class="c">// nullable $ref → string (see 6.1)</span>
+}</pre>
+  </div>
+
+  <div class="warn">
+    <span class="lbl">Read the field list, not the comments</span>
+    <code>count</code> (required) and <code>retries</code> (nullable) are the same declaration. There is no
+    <code>optional</code> keyword, no wrapper type, and no <code>HasRetries</code> to ask — the contract a
+    consumer receives is byte-for-byte what it would be if the property had never been marked nullable.
+  </div>
+
+  <h3><span class="tag">3.3</span>The generated REST parser</h3>
+  <p class="tight">
+    With the proxy enabled, the same spec produces this method in <code>Presence.g.cs</code> (trimmed to the
+    fields that matter, otherwise verbatim):
+  </p>
+
+  <div class="code">
+    <div class="bar"><span>Presence.g.cs · ParsethingElement</span><span class="src">generated; markers added</span></div>
+<pre><span class="mk">①</span> if (el.ValueKind == global::System.Text.Json.JsonValueKind.Null) return;
+   if (el.ValueKind == JsonValueKind.Object &amp;&amp; el.TryGetProperty(<span class="s">"count"</span>, out var _count))
+<span class="mk">②</span>     msg.Count = _count.GetInt32();
+   if (el.ValueKind == JsonValueKind.Object &amp;&amp; el.TryGetProperty(<span class="s">"retries"</span>, out var _retries))
+<span class="mk">③</span>     msg.Retries = _retries.GetInt32();
+   if (el.ValueKind == JsonValueKind.Object &amp;&amp; el.TryGetProperty(<span class="s">"note"</span>, out var _note))
+<span class="mk">④</span>     msg.Note = _note.ValueKind == JsonValueKind.Null
+                     ? string.Empty : _note.GetString() ?? string.Empty;</pre>
+  </div>
+
+  <ol class="small">
+    <li><span class="mk">①</span> The <em>whole object</em> being <code>null</code> is the one case handled —
+        because a message field can be absent.</li>
+    <li><span class="mk">②</span> <code>count</code> and <span class="mk">③</span> <code>retries</code> get the
+        identical statement, for the identical reason. <code>TryGetProperty</code> false means "no assignment",
+        and a proto3 scalar that is never assigned is its default value.</li>
+    <li><span class="mk">④</span> Strings are the only scalar kind with an explicit <code>null</code> branch —
+        and it maps <code>null</code> to <code>""</code>, so <code>null</code> and the empty string also become
+        one value.</li>
+  </ol>
+
+  <h3><span class="tag">3.4</span>What <code>System.Text.Json</code> does with each case</h3>
+  <table>
+    <thead><tr><th style="width:26%">JSON in the response</th><th style="width:36%">Statement reached</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td><code>"retries"</code> absent</td><td><code>TryGetProperty</code> → <code>false</code></td><td><span class="ok">no assignment</span> — field stays <code>0</code></td></tr>
+      <tr><td><code>"retries": 0</code></td><td><code>GetInt32()</code> → <code>0</code></td><td><span class="ok">assigns 0</span></td></tr>
+      <tr><td><code>"retries": null</code></td><td><code>GetInt32()</code> → <em>throws</em></td><td><span class="no">InvalidOperationException</span></td></tr>
+      <tr><td><code>"note": null</code></td><td>ternary → <code>""</code></td><td><span class="ok">assigns ""</span></td></tr>
+    </tbody>
+  </table>
+
+  <p class="small">
+    Verified by executing the calls on .NET&nbsp;10: <code>GetInt32()</code> on a <code>JsonValueKind.Null</code>
+    element throws <code>InvalidOperationException</code> — <em>"The requested operation requires an element of
+    type 'Number', but the target element has type 'Null'."</em> — and <code>GetString()</code> on the same
+    element returns <code>null</code>, which is why the generated string branch needs its <code>?? string.Empty</code>.
+  </p>
+</section>
+
+<section>
+  <h2><span class="num">4</span>What it means in gateway mode</h2>
+
+  <p>
+    The gateway does not translate the JSON into a neutral shape first; it fills the proto message directly
+    from the <code>JsonElement</code>. So the answer differs by direction, and only one of the seven paths below
+    is benign.
+  </p>
+
+  <table>
+    <thead>
+      <tr><th class="n">#</th><th style="width:14%">Path</th><th style="width:26%">Generated behaviour</th><th style="width:24%">Site</th><th>Consequence</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="n">1</td>
+        <td><b>Response</b><br>key absent</td>
+        <td><code>TryGetProperty</code> is false, so no assignment is emitted at all</td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:217-220</span></td>
+        <td><span class="no">Silently 0.</span> Indistinguishable from a real zero — the reported issue.</td>
+      </tr>
+      <tr>
+        <td class="n">2</td>
+        <td><b>Response</b><br>explicit <code>null</code></td>
+        <td><code>GetInt32()</code> is called unguarded; the call sits <em>after</em> the only
+            <code>try/catch</code>, which closes around <code>_rest.Send</code></td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:342-344<br>…:137-149, :161</span></td>
+        <td><span class="no">Not "unset" — a throw.</span> It escapes the RPC as an unhandled
+            <code>InvalidOperationException</code>, surfacing as gRPC <code>Unknown</code>.</td>
+      </tr>
+      <tr>
+        <td class="n">3</td>
+        <td><b>Response</b><br>string <code>null</code></td>
+        <td><code>null</code> is rewritten to <code>string.Empty</code> before assignment</td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:336-338</span></td>
+        <td><span class="no">null and <code>""</code> collide</span> — the same class of loss, one type over.</td>
+      </tr>
+      <tr>
+        <td class="n">4</td>
+        <td><b>Response</b><br>message <code>null</code></td>
+        <td>Guarded: a null sub-object leaves the reference null; the element parser also returns early on
+            <code>Null</code></td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:214, :339-340</span></td>
+        <td><span class="ok">Presence kept.</span> <code>Owner is null</code> really means "absent".</td>
+      </tr>
+      <tr>
+        <td class="n">5</td>
+        <td><b>Request</b><br>query / path</td>
+        <td><code>IsSet</code> is <code>f != 0</code> for numerics and <code>f.Length != 0</code> for strings</td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:386-391</span></td>
+        <td><span class="no">A real 0 disappears</span> from the query string — the same collision, inverted:
+            "not set" and "zero" become one request.</td>
+      </tr>
+      <tr>
+        <td class="n">6</td>
+        <td><b>Request</b><br>JSON body</td>
+        <td>Every scalar is appended unconditionally; message fields write <code>null</code> when unset</td>
+        <td><span class="cellref">ProxyEmitter.cs<br>:257-274<br>(msg: :268-269)</span></td>
+        <td><span class="no">Unset becomes an explicit 0.</span> An object field keeps its absence, a scalar
+            does not — so the body asserts a value nobody sent.</td>
+      </tr>
+      <tr>
+        <td class="n">7</td>
+        <td><b>Wire</b><br>plain gRPC</td>
+        <td><code>WriteTo</code> and <code>CalculateSize</code> skip defaults; <code>MergeFrom</code> ignores
+            incoming zeros</td>
+        <td><span class="cellref">MessageEmitter.cs<br>:355-356, :203-204,<br>:252-253</span></td>
+        <td><span class="no">A 0 is not on the wire either</span> — so the loss is not a proxy artefact; it is
+            proto3 implicit presence itself.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>Three inputs, one observable state</h3>
+  <table>
+    <thead><tr><th style="width:30%">JSON received</th><th style="width:35%">Message afterwards</th><th>What the consumer can conclude</th></tr></thead>
+    <tbody>
+      <tr><td><code>{ "id": "t1" }</code></td><td><code>Retries = 0</code>, nothing marks it as absent</td><td class="no">"the server sent zero"</td></tr>
+      <tr><td><code>{ "id": "t1", "retries": 0 }</code></td><td><code>Retries = 0</code>, identical</td><td class="no">"the server sent zero"</td></tr>
+      <tr><td><code>{ "id": "t1", "retries": null }</code></td><td>no message at all — the parse throws</td><td class="no">"something broke"</td></tr>
+    </tbody>
+  </table>
+
+  <div class="warn">
+    <span class="lbl">The part that is easy to miss</span>
+    The three cases do not merely collapse into two states — one of them is an <em>error path</em>. A client
+    that serialises absent values as <code>null</code> (many do) turns every nullable integer, boolean, enum or
+    double into a failed RPC, and the failure arrives as <code>Unknown</code> with the
+    <code>InvalidOperationException</code> text as its message, which reads like a gateway bug rather than a
+    contract gap.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">5</span>What does keep presence</h2>
+
+  <p>
+    Three constructs survive the mapping with something to ask about, and it is worth being precise about what
+    each one actually distinguishes:
+  </p>
+
+  <table>
+    <thead><tr><th style="width:30%">Construction</th><th style="width:26%">Proto shape</th><th>What stays distinguishable</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>$ref</code> or inline object property
+            <br><span class="cellref">SchemaMapper.cs<br>:399-422, :424-446</span></td>
+        <td><code>Owner owner = 6;</code></td>
+        <td>"an object is there" vs "it is not" — but absent and explicit <code>null</code> both land on a null
+            reference, so null vs missing is <em>not</em> distinguished.</td>
+      </tr>
+      <tr>
+        <td><code>repeated</code> property</td>
+        <td><code>repeated string tags = 7;</code></td>
+        <td><code>Count &gt; 0</code> vs <code>0</code> — again absent and <code>[]</code> collapse.</td>
+      </tr>
+      <tr>
+        <td><code>x-sharpportico-json-value: true</code>
+            <br><span class="cellref">OpenApi31Downgrade.cs:47</span></td>
+        <td><code>google.protobuf.Value retries = 2;</code></td>
+        <td>Everything: <code>Value.Kind</code> can be <code>NullValue</code> or <code>NumberValue = 0</code>.
+            It is the one shape in protobuf that separates absent, null and zero.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>
+    The marker is the documented escape hatch (<span class="ref">docs/SharpPortico.md:159</span>) and the mapper
+    honours it at <span class="ref">SchemaMapper.cs:389-397</span> — a union of JSON types, or a hand-set marker,
+    becomes a <code>google.protobuf.Value</code> field:
+  </p>
+
+  <div class="code">
+    <div class="bar"><span>presence3.yaml → presence3.proto</span><span class="src">verified output</span></div>
+<pre><span class="t">retries</span>:
+  type: integer
+  x-sharpportico-json-value: true       <span class="c"># asks for google.protobuf.Value</span>
+<span class="t">extra</span>:
+  type: object                          <span class="c"># no properties → google.protobuf.Struct</span>
+
+<span class="c">// emitted:</span>
+google.protobuf.Value  retries = 2;
+google.protobuf.Struct extra = 3;</pre>
+  </div>
+
+  <div class="warn">
+    <span class="lbl">…but not through the proxy</span>
+    With proxy generation enabled, exactly these two field types break the build — see finding&nbsp;6.3. The
+    escape hatch is sound in the contract and unusable in gateway mode today.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">6</span>Three things found along the way</h2>
+
+  <p>
+    These are not part of the nullability question, but they sit on the same path and two of them change the
+    advice in sections&nbsp;7 and&nbsp;8. Each was reproduced, not inferred.
+  </p>
+
+  <div class="finding">
+    <h3><span class="fno">6.1</span><code>allOf</code> on a <em>property</em> collapses to <code>string</code></h3>
+    <p>
+      The spec in 3.1 asks for a nullable reference:
+      <code>owner: { nullable: true, allOf: [ { $ref: '#/components/schemas/Owner' } ] }</code>.
+      What comes out is <code>string owner = 6;</code> — not <code>Owner owner = 6</code>.
+    </p>
+    <p>
+      <code>MapProperty</code> has no <code>allOf</code> branch at all
+      (<span class="ref">Mapping/SchemaMapper.cs:387-450</span>). The single-ref alias rule does exist, but only on
+      the <em>component</em> path, and it requires the schema itself to be typeless with no properties
+      (<span class="ref">Mapping/SchemaMapper.cs:180-188</span>). A property schema has no <code>type</code> of its
+      own, so it falls through to <code>MapScalarField</code> → <code>ResolveScalarKind</code> →
+      the default arm (<span class="ref">Mapping/SchemaMapper.cs:584-585</span>), which returns
+      <code>String</code>. The single test for this idiom
+      (<span class="ref">tests/SharpPortico.Tests/MappingScenarioTests.cs:181</span>,
+      <code>AllOf_Single_Ref_Maps_To_Alias</code>) covers the component case only.
+    </p>
+    <p>
+      This is the standard 3.0 recipe for a documented, nullable reference, and the damage is worse than lost
+      presence: the property is the <em>wrong type</em>. The generated parser then calls
+      <code>GetString()</code> on a JSON object
+      (<span class="ref">Emit/ProxyEmitter.cs:337</span>), which throws — so every response carrying that object
+      fails on the unguarded-throw path of section&nbsp;4, row&nbsp;2, instead of deserialising.
+    </p>
+  </div>
+
+  <div class="finding">
+    <h3><span class="fno">6.2</span><code>FieldKind.Timestamp</code> is unreachable</h3>
+    <p>
+      <code>ResolveScalarKind</code> (<span class="ref">Mapping/SchemaMapper.cs:565-586</span>) handles
+      <code>integer</code>, <code>number</code>, <code>boolean</code> and <code>file</code>; every other
+      <code>type</code> — including <code>string</code> with <code>format: date-time</code> — falls to the default
+      arm and becomes <code>FieldKind.String</code>. No branch anywhere returns <code>FieldKind.Timestamp</code>.
+    </p>
+    <p>
+      The member is declared (<span class="ref">Model/GrpcModel.cs:72</span>) and consumed in five places
+      (<span class="ref">Emit/ProtoEmitter.cs:86, :164</span>,
+      <span class="ref">Mapping/SchemaMapper.cs:558, :561</span>,
+      <span class="ref">Emit/CodeWriter.cs:67</span>) — a complete, working code path with nothing that produces
+      it. So <code>google.protobuf.Timestamp</code> never appears in generated output, dates are
+      <code>string</code> (section 3.2, field <code>created</code>), and ISO-8601 semantics are left to the
+      consumer. It also means date fields have no presence of their own to lose.
+    </p>
+  </div>
+  <div class="finding">
+    <h3><span class="fno">6.3</span>Free-form objects and <code>Value</code> fields break the proxy build</h3>
+    <p>
+      Take a property that is a bare object — <code>{ type: object }</code> with no properties — or one marked
+      <code>x-sharpportico-json-value</code>, and generate with the proxy enabled. The contract is right
+      (<code>google.protobuf.Struct</code> / <code>Value</code>, section 5); the parser is not:
+    </p>
+    <div class="code">
+      <div class="bar"><span>Presence.g.cs:487, :489</span><span class="src">generated, verbatim</span></div>
+<pre>if (_retries.ValueKind != JsonValueKind.Null) { var nested = <span class="k">new google.protobuf.Value()</span>;
+    <span class="k">Parsegoogle.protobuf.ValueElement</span>(_retries, nested); msg.Retries = nested; }
+
+if (_extra.ValueKind  != JsonValueKind.Null) { var nested = <span class="k">new google.protobuf.Struct()</span>;
+    <span class="k">Parsegoogle.protobuf.StructElement</span>(_extra, nested);  msg.Extra  = nested; }</pre>
+    </div>
+    <p>
+      That is not C#. Compiling the generated file against
+      <code>SharpPortico.Runtime</code> + <code>Grpc.Net.Client</code> 2.84.0 on .NET&nbsp;10 fails with:
+    </p>
+    <div class="code">
+      <div class="bar"><span>dotnet build · Presence.g.cs</span><span class="src">unique errors, reproduced</span></div>
+<pre><span class="mk">(487,107)</span>: error CS0246: The type or namespace name 'google' could not be found
+<span class="mk">(487,132)</span>: error CS0103: The name 'Parsegoogle' does not exist in the current context
+<span class="mk">(489,105)</span>: error CS0246: The type or namespace name 'google' could not be found
+<span class="mk">(489,131)</span>: error CS0103: The name 'Parsegoogle' does not exist in the current context
+<span class="mk">(474,52)</span> : error CS0103: The name 'Serializegoogle' does not exist in the current context
+<span class="c"># file prefix and "(are you missing an assembly reference?)" elided</span></pre>
+    </div>
+    <p>
+      The cause is a name confusion in <code>ProxyEmitter</code>: both the parser
+      (<span class="ref">Emit/ProxyEmitter.cs:337-340</span>) and the serialiser
+      (<span class="ref">Emit/ProxyEmitter.cs:247, :269</span>) build their code from
+      <code>f.TypeName</code>, on the assumption that it is at once a C# type name and a message the proxy
+      emitted a <code>Parse…Element</code> helper for. For a model message that holds; for a well-known type
+      <code>TypeName</code> is the <em>proto</em> name (<code>google.protobuf.Value</code>) while
+      <code>CsType</code> is the C# one (<code>global::Google.Protobuf.WellKnownTypes.Value</code>) — see
+      <span class="ref">Mapping/SchemaMapper.cs:25-34, :389-397</span>.
+    </p>
+    <p>
+      <strong>Why it matters here:</strong> the one protobuf shape that can express "absent vs null vs zero"
+      is precisely <code>google.protobuf.Value</code>, and it is the shape the gateway cannot compile. Any fix
+      based on wrappers or <code>optional</code> will need this same emitter path corrected first.
+    </p>
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">7</span>Options, and what each one costs</h2>
+
+  <p>
+    Four independent pieces of work. <strong>D</strong> is a prerequisite for the value of <strong>A</strong> and
+    <strong>B</strong>, and is worth doing whatever else is decided.
+  </p>
+
+  <div class="opts">
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>D</span>Fix the three defects first</div>
+        <div class="chips"><span class="chip lo">effort: low–med</span><span class="chip lo">risk: low</span><span class="chip">blocks A/B</span></div>
+      </div>
+      <p>
+        <strong>6.3</strong> — build proxy code from <code>CsType</code>, and stop emitting
+        <code>Parse…Element</code> helpers for well-known types
+        (<span class="ref">Emit/ProxyEmitter.cs:247, :269, :337-340</span>).
+        <strong>6.1</strong> — teach <code>MapProperty</code> the single-<code>$ref</code> <code>allOf</code> case
+        (<span class="ref">Mapping/SchemaMapper.cs:387-450</span>).
+        <strong>6.2</strong> — either map <code>format: date-time</code> to <code>Timestamp</code> or delete the
+        dead member (<span class="ref">Mapping/SchemaMapper.cs:565-586</span>).
+      </p>
+      <p class="small">
+        All three are localised, testable in isolation, and none changes the presence model. 6.3 is the one that
+        makes a <code>Value</code>-based presence strategy possible at all.
+      </p>
+    </div>
+
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>A</span>Emit proto3 <code>optional</code> for nullable scalars</div>
+        <div class="chips"><span class="chip hi">effort: high</span><span class="chip md">risk: medium</span><span class="chip lo">fixes the root cause</span></div>
+      </div>
+      <p>
+        Add <code>IsOptional</code> to <code>FieldModel</code>
+        (<span class="ref">Model/GrpcModel.cs:50-57</span>), set it where the property is read
+        (<span class="ref">Mapping/SchemaMapper.cs:387-450</span>), and let the label be a three-way choice
+        (<span class="ref">Emit/ProtoEmitter.cs:126-127</span>). The emitters must then become presence-aware:
+        <code>HasX</code>/<code>ClearX</code>, and the default-skipping guards at
+        <span class="ref">Emit/MessageEmitter.cs:355-356</span> (write), <span class="ref">:203-204</span>
+        (size) and <span class="ref">:252-253</span> (merge) must consult presence rather than the value.
+        In the gateway, <code>IsSet</code> (<span class="ref">Emit/ProxyEmitter.cs:386-391</span>) and the body
+        serialiser (<span class="ref">:257-274</span>) must ask the same question.
+      </p>
+      <p class="small">
+        Cost is concentrated in <code>MessageEmitter</code> — one new member and five call sites per field, all
+        mechanical. The generated API grows <code>HasRetries</code>; that is the point, but it is a visible
+        change for consumers and should ship as a minor-version feature.
+      </p>
+    </div>
+
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>C</span>Report the loss instead of changing the contract</div>
+        <div class="chips"><span class="chip lo">effort: low</span><span class="chip lo">risk: low</span><span class="chip">interim</span></div>
+      </div>
+      <p>
+        Raise a diagnostic where a scalar property carries <code>nullable: true</code> (3.0) or loses its
+        <code>"null"</code> branch (3.1, <span class="ref">Mapping/OpenApi31Downgrade.cs:471-478</span>), naming
+        the field and what it became — the same shape as the existing <code>SP1002</code>/<code>SP1003</code>
+        notes documented at <span class="ref">docs/SharpPortico.md:159</span>. The CLI already exposes diagnostics
+        as JSON with an exit code, so a gate can adopt it without new plumbing.
+      </p>
+      <p class="small">
+        This makes the ambiguity a visible decision rather than a silent default, which is worth doing on its own.
+        It does not make absent and zero distinguishable — a consumer still cannot tell them apart.
+      </p>
+    </div>
+  </div>
+
+  <h3>Which option solves which problem</h3>
+  <table>
+    <thead>
+      <tr><th style="width:32%">Outcome</th><th style="width:14%">A ·<br><code>optional</code></th><th style="width:14%">B · wrappers</th><th style="width:14%">C · diagnose</th><th>D · fixes</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Absent vs <code>0</code> in a response</td><td class="ok">yes</td><td class="ok">yes</td><td class="no">no</td><td class="no">no</td></tr>
+      <tr><td>Absent vs <code>0</code> in query / path</td><td class="ok">yes, with <code>IsSet</code> rework</td><td class="ok">yes</td><td class="no">no</td><td class="no">no</td></tr>
+      <tr><td>JSON <code>null</code> stops throwing</td><td class="ok">yes, with a parse branch</td><td class="ok">yes, by construction</td><td class="no">no</td><td class="no">no</td></tr>
+      <tr><td>6.1 <code>allOf</code> property type</td><td class="no">no</td><td class="no">no</td><td class="no">surfaces it</td><td class="ok">yes</td></tr>
+      <tr><td>6.3 <code>Value</code>/<code>Struct</code> + proxy</td><td class="no">required first</td><td class="no">required first</td><td class="no">no</td><td class="ok">yes</td></tr>
+      <tr><td>Change to the consumer's API</td><td>adds <code>HasX</code> / <code>ClearX</code></td><td>scalar becomes a reference type</td><td class="ok">none</td><td class="ok">none</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <span class="lbl">Recommendation</span>
+    Ship <strong>D</strong> on its own — three localised defects, two of which produce wrong or uncompilable
+    output today. Add <strong>C</strong> in the same release so the loss of nullability is stated instead of
+    implied. Then implement <strong>A</strong> as the contract-level fix: it is the smallest change that makes
+    "absent" expressible end to end, and it keeps the JSON shape the spec describes. Keep <strong>B</strong> for
+    teams that must interoperate with stacks that already speak wrappers.
+  </div>
+</section>
+
+<section>
+  <h2><span class="num">8</span>If you want to close this</h2>
+
+  <p>
+    Section 7 priced the three routes from the outside. This is what each one changes in the tree, and what it
+    still leaves a consumer unable to say. <strong>D</strong> is assumed for <strong>A</strong> and
+    <strong>B</strong>: both need the defects fixed before their output can be trusted.
+  </p>
+
+  <div class="opts">
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>A</span>Emit <code>optional</code> for nullable scalars</div>
+        <div class="chips"><span class="chip lo">proto: one member</span><span class="chip hi">C#: five sites per field</span><span class="chip">closes the gap</span></div>
+      </div>
+      <p>
+        The mapping side is small: <code>FieldModel</code> gains a defaulted <code>IsOptional</code>
+        (<span class="ref">Model/GrpcModel.cs:50-57</span> — the record's last two parameters already carry
+        defaults, so all 31 construction sites keep compiling), and the label writer stops being two-way
+        (<span class="ref">Emit/ProtoEmitter.cs:126-127</span>, which today knows <code>repeated</code> or
+        nothing).
+      </p>
+      <p>
+        The C# emitter is where the work is, because presence has to replace the value at every guard that
+        currently means "unset": <code>Equals</code> and <code>GetHashCode</code>
+        (<span class="ref">Emit/MessageEmitter.cs:117-133, :138-157</span>), <code>CalculateSize</code>
+        (<span class="ref">:203-204</span>), <code>MergeFrom</code> (<span class="ref">:252-253</span>) and
+        <code>WriteTo</code> (<span class="ref">:355-356</span>). Each is correct today only because
+        <code>0</code> is both "unset" and the default, and each is wrong the moment a field may carry an
+        explicit <code>0</code>. Every field also grows <code>HasX</code>/<code>ClearX</code>, and the gateway
+        has to ask the same question (<span class="ref">Emit/ProxyEmitter.cs:386-391</span>) or a request-only
+        fix reopens the gap.
+      </p>
+      <p class="small">
+        Closes it best: absent and <code>0</code> become different answers, and JSON <code>null</code> means
+        absent instead of throwing or silently reading as <code>0</code>. Consumers see new members, so it ships
+        as a minor version rather than a patch.
+      </p>
+    </div>
+
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>B</span>Map nullable scalars to wrapper messages</div>
+        <div class="chips"><span class="chip lo">proto: no change</span><span class="chip hi">C#: high</span><span class="chip">needs 6.3</span></div>
+      </div>
+      <p>
+        The <code>.proto</code> side needs no emitter change at all. The wrapper types are already in the import
+        table (<span class="ref">Emit/ProtoEmitter.cs:10-40</span>), imports are derived from the field types the
+        model actually uses (<span class="ref">:74-90</span>), and the type table passes a message field's
+        <code>TypeName</code> straight through (<span class="ref">:150-166</span>). A field of kind
+        <code>Message</code> named <code>google.protobuf.Int32Value</code> emits its field and its import today;
+        what is missing is anything that produces one.
+      </p>
+      <p>
+        The C# and proxy side is the cost. A wrapper is a message, so it lands on the reference-type path, which
+        does carry presence; but the gateway must read <code>null</code> as no wrapper and <code>0</code> as a
+        wrapper holding <code>0</code>, instead of calling <code>GetInt32</code> on the element
+        (<span class="ref">Emit/ProxyEmitter.cs:211-224, :313-344</span>). The emitted helper would also hit the
+        well-known-type name problem of <strong>6.3</strong>, which is why this route is gated on it.
+      </p>
+      <p class="small">
+        Buys what <strong>A</strong> buys without changing the JSON: <code>{"retries": 0}</code> still means one
+        field set to zero, absent still means nothing at all. The price is a reference type in the message and
+        <code>int?</code> at the API boundary.
+      </p>
+    </div>
+
+    <div class="opt">
+      <div class="top">
+        <div class="name"><span>C</span>Keep the shape and report the loss</div>
+        <div class="chips"><span class="chip lo">effort: low</span><span class="chip lo">risk: low</span><span class="chip">interim</span></div>
+      </div>
+      <p>
+        Both halves of this already exist and are not connected. <code>SP2000</code> is declared as
+        <em>OpenAPI construct could not be mapped</em> (<span class="ref">Diagnostics/Diagnostics.cs:37-45</span>)
+        and has never been raised; <code>EmitDiagnosticsForUnmappableConstructs</code> is a
+        default-<code>true</code> option (<span class="ref">Abstractions/SharpPorticoOptions.cs:29</span>)
+        carried into the model (<span class="ref">Model/GrpcModel.cs:128</span>) and never consumed. The one piece
+        missing is the place that can still see the schema was nullable: <code>nullable</code> occurs nowhere in
+        <code>src</code> except <code>#nullable enable</code> and two comments, so <code>MapProperty</code> has
+        to read <code>schema.Nullable</code> and record it the way enum conflicts already are
+        (<span class="ref">Mapping/SchemaMapper.cs:387-450</span>; the <code>_enumConflicts</code> pattern at
+        <span class="ref">:40, :54-59</span>), and the success path already carries diagnostics
+        (<span class="ref">Mapping/OpenApiParser.cs:111</span>).
+      </p>
+      <p class="small">
+        Smallest step, and it closes nothing: <code>0</code> and absent still look alike to a consumer. Worth
+        doing alongside <strong>D</strong> so the loss is stated rather than implied —
+        <code>SP2000: could not map 'nullable' (Thing.retries): proto3 has no null, so 0 is also 'unset'</code> —
+        and the only one of the three that can ship in a patch.
+      </p>
+    </div>
+  </div>
+
+  <p class="small">
+    In one line: <strong>A</strong> gives a scalar presence, <strong>B</strong> gives it a type that can be
+    absent, and <strong>C</strong> is the honest way to ship neither yet.
+  </p>
+</section>
+
+<section>
+  <h2><span class="num">A</span>How this was verified</h2>
+
+  <p>
+    Three steps, all reproducible from a clean checkout. Nothing here was inferred from a comment: every claim
+    about generated output comes from output, and every claim about runtime behaviour comes from running it.
+  </p>
+
+  <div class="code">
+    <div class="bar"><span>1 — the descriptor the CLI emits</span><span class="src">from the repository root</span></div>
+<pre>dotnet run --project src/SharpPortico.Cli --framework net10.0 -- `
+  generate $env:TEMP\portico-presence\presence.yaml --out $env:TEMP\portico-presence\out</pre>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span>2 — the C# a build would generate</span><span class="src">throw-away console app, outside the repo</span></div>
+<pre><span class="c">// The generator grants InternalsVisibleTo to "SharpPortico.Cli"; the harness borrows that</span>
+<span class="c">// assembly name to call the same pipeline the CLI calls, with the proxy switched on.</span>
+var result = OpenApiParser.ParseAndMap(item, ImmutableArray&lt;AdditionalFileRequest&gt;.Empty,
+                                       CancellationToken.None);
+<span class="k">foreach</span> (var (hintName, text) <span class="k">in</span> CodeEmitter.Emit(result.Model, item))
+    File.WriteAllText(Path.Combine(outDir, hintName), text);</pre>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span>3 — compiling what step 2 produced</span><span class="src">finding 6.3</span></div>
+<pre>dotnet build      <span class="c"># net10.0 · SharpPortico.Runtime · Grpc.Net.Client 2.84.0</span></pre>
+  </div>
+
+  <p class="small">
+    The specs used are <code>presence.yaml</code> (3.0, section 3.1) and <code>presence3.yaml</code> (adds a
+    <code>json-value</code> marker and a property-less object, section 5), both written for this note. The harness
+    and specs live in <code>%TEMP%\portico-presence\</code> and are not part of the repository.
+  </p>
+</section>
+
+<section class="newpage">
+  <h2><span class="num">B</span>Where to look</h2>
+
+  <p>
+    Every reference in this document, grouped by file. Paths are relative to the repository root; line numbers
+    are from commit <strong>a0a11d0</strong>.
+  </p>
+
+  <table>
+    <thead><tr><th style="width:34%">File</th><th style="width:20%">Role</th><th>Lines cited</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><span class="cellref">src/SharpPortico.SourceGenerator/<br>Model/GrpcModel.cs</span></td>
+        <td>The model the emitters read</td>
+        <td><span class="cellref">:50-57 (FieldModel) · :72 (Timestamp) · :128 (switch parameter)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Mapping/SchemaMapper.cs</span></td>
+        <td>OpenAPI schema → model</td>
+        <td><span class="cellref">:25-34 (well-known types) · :40, :54-59 (enum conflicts) · :180-188 (allOf alias) ·
+            :387-450 (MapProperty) · :544-562 (MapScalarField) · :565-586 (ResolveScalarKind)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Mapping/OpenApiParser.cs</span></td>
+        <td>Parses and assembles the model</td>
+        <td><span class="cellref">:24 (diagnostics builder) · :87-88 (failure carries one) · :111 (success carries all)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Mapping/OpenApi31Downgrade.cs</span></td>
+        <td>3.1 → 3.0 rewrite</td>
+        <td><span class="cellref">:47 (json-value keyword) · :442-446 (rationale) · :471-478 (type arrays)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Emit/ProtoEmitter.cs</span></td>
+        <td>Emits the <code>.proto</code> text</td>
+        <td><span class="cellref">:10-40 (imports) · :45 (syntax) · :74-90 (required imports) · :86, :164 (Timestamp) ·
+            :126-127 (labels) · :150-166 (type table)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Emit/MessageEmitter.cs</span></td>
+        <td>Emits the message classes</td>
+        <td><span class="cellref">:117-133 (Equals)<br>:138-157 (GetHashCode)<br>:203-204 (CalculateSize)<br>:252-253 (MergeFrom)<br>:355-356 (WriteTo)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Emit/ProxyEmitter.cs</span></td>
+        <td>Emits the REST/JSON proxy</td>
+        <td><span class="cellref">:137-161 (call + try/catch) · :211-224 (element parser) · :247, :269 (serialiser) ·
+            :313-344 (field read) · :386-391 (IsSet)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Emit/CodeWriter.cs</span></td>
+        <td>Wire-type helper</td>
+        <td><span class="cellref">:67</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">…/Diagnostics/Diagnostics.cs</span></td>
+        <td>Diagnostic registry, SP1000–SP2007</td>
+        <td><span class="cellref">:37-45 (SP2000, declared and never raised)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">src/SharpPortico.Abstractions/<br>SharpPorticoOptions.cs</span></td>
+        <td>Generator options</td>
+        <td><span class="cellref">:29 (EmitDiagnosticsForUnmappableConstructs, never consumed)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">src/SharpPortico.Cli/README.md</span></td>
+        <td>CLI options and exit codes</td>
+        <td><span class="cellref">generate · --out · --format json</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">tests/SharpPortico.Tests/<br>MappingScenarioTests.cs</span></td>
+        <td>Mapping behaviour tests</td>
+        <td><span class="cellref">:181 (AllOf_Single_Ref_Maps_To_Alias)</span></td>
+      </tr>
+      <tr>
+        <td><span class="cellref">docs/SharpPortico.md</span></td>
+        <td>Developer guide</td>
+        <td><span class="cellref">:159 (rewrite notes, json-value marker)</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="colophon">
+    <span>SharpPortico 1.4.0 · source at a0a11d0 · October 2026</span>
+    <span>Generated helpers read <code>Parsething</code> because
+      <span class="ref">ProxyEmitter.cs:211</span> camel-cases the message name — verbatim output, not a typo.</span>
+  </div>
+</section>
+</body>
+</html>

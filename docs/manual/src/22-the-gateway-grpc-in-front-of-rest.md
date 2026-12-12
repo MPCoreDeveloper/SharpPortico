@@ -19,7 +19,7 @@ var options = new ProxyOptions
     ClientKeyMode = ClientKeyMode.None
 };
 
-var rest = new HttpRestClient(httpClient, options.BaseUrl);
+var rest = new HttpRestClient(httpClient, options.BaseUrl, compressRequests: true);
 var proxy = new PetServiceProxy(options, rest,
     cache: cache, keys: keys, validator: validator, audit: audit);
 
@@ -30,6 +30,12 @@ var server = new Server { Services = { PetService.BindService(proxy) }, … };
 constructor, which is why the sample passes the same string twice. Treat `BaseUrl` as documentation on the options
 object, not as the switch that moves the gateway.
 
+`HttpRestClient` takes one more optional argument: `compressRequests`, which is on in the snippet above. With it a
+request body is sent gzip-compressed and the request carries `Content-Encoding: gzip`; it is off by default because
+whether the legacy service reads compressed bodies is a property of that service, not of the proxy. The sample turns
+it on, so its legacy endpoint runs ASP.NET Core's request decompression — and captures `Content-Encoding` before
+that middleware strips it, which is the trap in the first recipe of chapter 30.
+
 The build-time proxy options follow the same rule. `EnableProxyGeneration` decides whether the proxy file is
 emitted; `ProxyBaseUrl`, `ProxyApiKeyHeaderName`, `ProxyCacheTtlSeconds`, `ProxyBypassCacheMetadataKey`,
 `ProxyClientKeyHeaderName`, `ProxyClientKeyMode` and `ProxyAuditEnabled` are accepted but not read by the
@@ -38,7 +44,10 @@ when an `IProxyAuditLogger` is supplied (chapter 5).
 
 `SharpPortico.Proxy.ProxyServiceCollectionExtensions.AddSharpPorticoProxyCore(options)` registers an
 `IHttpClientFactory`, an `IMemoryCache`, the options, a configuration-backed `IKeyProvider`, the default cache and
-the audit logger. It does not register the generated proxy or `IRestClient`; those are yours.
+the audit logger. It does not register the generated proxy or `IRestClient`; those are yours. It refuses a
+configuration that would fail on the first call - a `BaseUrl` that is not an absolute URI, a blank header name, a
+negative `CacheTtl` - at registration, naming the property, rather than letting the first proxied call report it
+from inside a request handler.
 
 ## One call, step by step
 

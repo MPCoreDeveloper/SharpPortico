@@ -1,6 +1,6 @@
 # Preface
 
-<p class="lead">This is the complete manual for SharpPortico 1.5.0: a C# source generator that reads an
+<p class="lead">This is the complete manual for SharpPortico 2.1.0: a C# source generator that reads an
 OpenAPI 3.0 or 3.1 document at build time and writes protobuf messages, a gRPC service, a C# client,
 and — when you ask for it — a gateway that serves the same gRPC contract by calling the REST service
 you already have.</p>
@@ -37,7 +37,7 @@ You will get the most out of this book if one of these is your situation.
 | V — Gateway | 22–23 | proxy mode end to end, and the JSON mapping it performs |
 | VI — Command line | 24 | `sharpportico generate`, its report, its exit codes |
 | VII — Diagnostics | 25–26 | every `SP` id, every symptom, and how to gate a build |
-| VIII — Reference | 27–29 | the generated surface member by member, a worked example, a glossary |
+| VIII — Reference | 27–30 | the generated surface member by member, a worked example, a glossary, and a chapter of recipes |
 
 Part III is the heart of the manual and can be read on its own. Each chapter there states the rule, shows
 the input that exercises it, shows the output it produces, and names the loss when there is one.
@@ -51,7 +51,7 @@ after a build, and CI compiles those same descriptors with `protoc`.
 
 **The fixtures are part of the book.** `docs/manual/fixtures` holds the documents quoted in the mapping
 chapters — `sink.yaml`, `edge.yaml`, `fleet-3.1.yaml` and `petstore.yaml` — together with the descriptors
-1.5.0 produced from them. A rule in Part III can therefore be checked by reading both sides of it, and a
+2.1.0 produced from them. A rule in Part III can therefore be checked by reading both sides of it, and a
 snippet can be regenerated with `sharpportico generate` without reconstructing the input.
 
 
@@ -62,7 +62,7 @@ nothing, because a manual that implies a switch works is worse than one that adm
 **`SP` ids are quoted exactly** as the compiler and the CLI print them, so they can be searched in a
 build log without guessing the punctuation.
 
-**One version.** Everything here describes 1.5.0, the version in `Directory.Build.props` and on
+**One version.** Everything here describes 2.1.0, the version in `Directory.Build.props` and on
 nuget.org. Nothing is described "as of 1.4" or "coming soon"; where behaviour changed, the change is
 named and the old behaviour is described only to explain an upgrade.
 
@@ -73,9 +73,9 @@ a document. They are repeated here because the rest of the manual assumes them.
 
 | Claim | How it is verified |
 | --- | --- |
-| **Reflection-free, and NativeAOT-safe** | `samples/NativeAotExample` is published as a native image, the job fails if a managed assembly is left behind, and the published binary runs to `SMOKE TEST PASSED` |
+| **Reflection-free, and NativeAOT-safe** | `samples/NativeAotExample` is published as a native image, the job fails if a managed assembly is left behind, and the published binary runs to `SMOKE TEST PASSED`; `SharpPortico.Runtime` also builds with the AOT and trim analyzers on (`<IsAotCompatible>`), so a reflection call is reported where it is written |
 | **The descriptor is real protobuf** | every sample's `.proto` is compiled by `protoc` (`.github/scripts/check-protos.sh`) |
-| **The package works as installed** | CI packs the `.nupkg`, consumes it from a throwaway project, and runs the packed tool on both target frameworks |
+| **The package works as installed** | CI packs the `.nupkg`, consumes it from a throwaway project, and runs the packed tool on the framework it carries |
 
 The consequence for you is a specific kind of freedom: the generated messages are hand-written C# rather
 than classes produced by `protoc` and reflection, so they work where reflection does not — trimmed

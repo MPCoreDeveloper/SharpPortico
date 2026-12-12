@@ -42,7 +42,7 @@ is not reported is a build that fails with no explanation.
 | `SP2007` | **error** | two inline enumerations would be emitted with one name but different members | declare one of them as a named schema under `components` |
 | `SP2008` | **error** | a nullable property needs a `Has…`/`Clear…` member that the schema already declares | rename one of the two properties |
 
-`SP2001`–`SP2004` and `SP3000` are in the generator's registry and **are not raised by 1.5.0**; §5 says why and what a
+`SP2001`–`SP2004` and `SP3000` are in the generator's registry and **are not raised by 2.1.0**; §5 says why and what a
 reader should do with them.
 
 ---
@@ -165,7 +165,7 @@ failure surfaces as a Roslyn analyzer fault (`AD0001`) from the compiler rather 
 
 ---
 
-## 5. Ids that 1.5.0 does not raise
+## 5. Ids that 2.1.0 does not raise
 
 Six ids are declared in the generator's registry and no code path produces them. They are kept because an id, once
 published, has to keep meaning one thing: a build log from an older version, a report a consumer has saved, or a

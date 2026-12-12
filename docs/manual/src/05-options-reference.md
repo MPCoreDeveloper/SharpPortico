@@ -10,7 +10,7 @@ manual says which is which.</p>
 | --- | --- | --- | --- |
 | `EmitProtoFile` | `true` | yes | emits `{spec}.proto.cs`, the `{Service}Proto.Text` descriptor |
 | `EmitClient` | `true` | yes | emits the convenience `{Service}Client`; the nested `Grpc.Core` client is always emitted. Turn `EmitDependencyInjection` off too when this is off, or the DI extension will not compile |
-| `EmitServer` | `true` | yes | removes `{Service}Base`; the contract class still emits both `BindService` overloads, which take that type, so turning it off alone does not compile in 1.5.0 |
+| `EmitServer` | `true` | yes | removes `{Service}Base`; the contract class still emits both `BindService` overloads, which take that type, so turning it off alone does not compile in 2.1.0 |
 | `EmitDependencyInjection` | `true` | yes | emits `ServiceCollectionExtensions.AddSharpPortico{Service}()` |
 | `EmitGeneratedCodeAttribute` | `true` | **no** | every generated class always carries `[GeneratedCode("SharpPortico", version)]`; enums do not |
 | `UseFileScopedNamespaces` | `true` | **no** | generated code always uses a block-scoped `namespace { … }` |
