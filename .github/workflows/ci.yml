@@ -66,31 +66,51 @@ jobs:
             $failed = $true
           }
 
-          $report = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) 'format-report'
-          Remove-Item -Recurse -Force $report -ErrorAction SilentlyContinue
-          New-Item -ItemType Directory -Force -Path $report | Out-Null
+          $reportRoot = Join-Path ($env:RUNNER_TEMP ?? [IO.Path]::GetTempPath()) 'format-report'
+          Remove-Item -Recurse -Force $reportRoot -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $reportRoot | Out-Null
 
-          # Exit code 2 means "this would change something", which is not the answer to read here - the report is.
-          dotnet format analyzers SharpPortico.slnx --verify-no-changes --severity info --no-restore `
-            --report $report *> format.log
+          # One project at a time, and not the four samples. Their Program.cs is written against the types the
+          # generator emits, and the design-time build `dotnet format` asks for does not run a source generator, so
+          # a solution-wide run reports CS0246 for every generated type in them - a workspace that cannot compile is
+          # not a report about our code. They are compiled by the Build step above, so a warning-level finding in a
+          # sample still fails this step through build.log; what is not covered there is a sample-only info finding.
+          $projects = @(
+            'src/SharpPortico.Abstractions/SharpPortico.Abstractions.csproj',
+            'src/SharpPortico.SourceGenerator/SharpPortico.SourceGenerator.csproj',
+            'src/SharpPortico.Runtime/SharpPortico.Runtime.csproj',
+            'src/SharpPortico.Cli/SharpPortico.Cli.csproj',
+            'tests/SharpPortico.Tests/SharpPortico.Tests.csproj'
+          )
 
-          $json = Join-Path $report 'format-report.json'
-          if (-not (Test-Path $json)) {
-            Write-Host '::error title=The analyzers could not be asked::dotnet format wrote no report, so nothing was checked. format.log is in the log above.'
-            $failed = $true
-          }
-          else {
+          $findings = @()
+          foreach ($project in $projects) {
+            $name = [IO.Path]::GetFileNameWithoutExtension($project)
+            $report = Join-Path $reportRoot $name
+            New-Item -ItemType Directory -Force -Path $report | Out-Null
+
+            # Exit code 2 means "this would change something", which is not the answer to read here - the report is.
+            dotnet format analyzers $project --verify-no-changes --severity info --no-restore `
+              --report $report *> (Join-Path $report 'format.log')
+
+            $json = Join-Path $report 'format-report.json'
+            if (-not (Test-Path $json)) {
+              Write-Host "::error title=The analyzers could not be asked::$name produced no report, so it was not checked. Its format.log is inside $report in the step summary."
+              $failed = $true
+              continue
+            }
+
             # The report lists a file and what it would change; a file with nothing to change is not listed, so any
             # entry at all is a finding. Read as JSON rather than as text: a shape change throws here instead of
             # reading as "clean".
-            $findings = @(Get-Content -Raw $json | ConvertFrom-Json) |
+            $findings += @(Get-Content -Raw $json | ConvertFrom-Json) |
               ForEach-Object { $file = $_.FilePath; $_.FileChanges | ForEach-Object { "$file($($_.LineNumber),$($_.CharNumber)): $($_.DiagnosticId) $($_.FormatDescription)" } }
+          }
 
-            if ($findings.Count -gt 0) {
-              $findings | ForEach-Object { $_ }
-              Write-Host '::error title=Analyzer finding::The analyzers report at least one diagnostic at info severity or above, which a build does not fail on (see above). Fix it, or suppress it at the site with the rule id and the reason beside it.'
-              $failed = $true
-            }
+          if ($findings.Count -gt 0) {
+            $findings | ForEach-Object { $_ }
+            Write-Host '::error title=Analyzer finding::The analyzers report at least one diagnostic at info severity or above, which a build does not fail on (see above). Fix it, or suppress it at the site with the rule id and the reason beside it.'
+            $failed = $true
           }
 
           if ($failed) { exit 1 }

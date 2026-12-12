@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pushing. It fails closed: a missing report or an unreadable shape fails the step instead of reading as clean. Both
   directions were checked by running the step extracted from the workflow itself - a planted `Regex.IsMatch` failed
   it with `SYSLIB1045` named (exit 1) while the tree as it stands passes (exit 0).
+  It asks one project at a time, and the four samples are not among them: their `Program.cs` is written against the
+  types the generator emits, and the design-time build `dotnet format` performs does not run a source generator, so
+  a solution-wide run reported `CS0246` for every generated type - the first CI run on the change failed exactly
+  there, while the same run locally passed off stale `obj` output. A workspace that cannot compile is not a report
+  about our code. The samples are still compiled by the build step, so a warning-level finding in one of them still
+  fails the gate through the log; a sample-only finding at info severity is the one thing this gate does not see,
+  and it is named here rather than left to be discovered.
 - **A `BaseUrl` that is a bare path is refused again, on every platform.** The eager proxy validation added below
   asked `Uri.TryCreate(…, UriKind.Absolute)` and stopped there, which is not the same question on both platforms:
   on Unix `/pets` *is* an absolute URI - it parses as `file:///pets` - so the check accepted a value no HTTP client
