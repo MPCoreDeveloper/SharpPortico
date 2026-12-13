@@ -7,7 +7,11 @@ The documents below answer different questions. Everything here describes **2.1.
 | --- | --- |
 | [README](../README.md) | what SharpPortico is, in one page: the pitch, the architecture, the mapping table, the CLI |
 | [Manual](SharpPortico-Manual-2.1.1.pdf) | the complete book: the mapping in depth, the generated surface, the gateway, the CLI, diagnostics, and a worked example; source in [`manual/src`](manual/src), built with `python docs/manual/build-manual.py` |
+| [Handleiding (Nederlands)](HANDLEIDING.md) · [PDF](SharpPortico-Handleiding-2.1.1.pdf) | de praktische route in het Nederlands: installeren, snelstart, mapping, server, client, proxy, CLI, diagnostiek en recepten, met per voorbeeld het bestand in deze repository; gebouwd met `python docs/manual/build-manual.py --handleiding` |
+| [Guide](GUIDE.md) · [PDF](SharpPortico-Guide-2.1.1.pdf) | the practical route in English: installing, quick start, mapping, server, client, proxy, CLI, diagnostics and recipes, with the file each example comes from; built with `python docs/manual/build-manual.py --guide` |
 | [Developer guide](SharpPortico.md) | how to adopt it: packages, declaration, proxy mode, mapping rules, samples, configuration |
+| [Proxy gateway](proxy-gateway.md) | putting gRPC in front of a legacy REST API without touching it: the topology, the setup, what you can do without changing the service, and the exact limits |
+| [Alternatives](alternatives.md) · [Nederlands](alternatives.nl.md) | how SharpPortico compares to openapi2proto, gnostic-grpc, grpc-gateway and transcoding, code-first gRPC, and OpenAPI→C# codegen — and where it is unique |
 | [Reference](reference.md) | what exists: every option and its default, the generated surface member by member, the runtime contracts, the CLI, and how each claim is verified |
 | [Presence](presence.md) | what a `nullable: true` property becomes: proto3 `optional`, `Has…`/`Clear…`, round-trip semantics, gateway behaviour, upgrading from 1.4.0 |
 | [Diagnostics](diagnostics.md) | what `SP…` means: every id, its severity, what to do about it, and how to gate a build on it |

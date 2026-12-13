@@ -20,7 +20,9 @@ as the first; the result is verified and rebuilt once more if it does not.
 
 Usage
 -----
-    python docs/manual/build-manual.py                 # build the PDF
+    python docs/manual/build-manual.py                 # build the manual PDF
+    python docs/manual/build-manual.py --guide         # build docs/GUIDE.md as a PDF
+    python docs/manual/build-manual.py --handleiding   # build docs/HANDLEIDING.md as a PDF
     python docs/manual/build-manual.py --keep-html     # also keep build/manual.html
     python docs/manual/build-manual.py --no-stamp      # skip footer/bookmarks
 
@@ -81,6 +83,43 @@ def product_version() -> str:
 VERSION = product_version()
 PRODUCT = "SharpPortico"
 MANUAL_TITLE = f"SharpPortico {VERSION} — The Manual"
+
+# What the cover, the contents note, the footer and the PDF metadata say. The guide
+# (--guide) and the Dutch handleiding (--handleiding) swap these for their own words; the
+# layout below is shared by all three.
+DOCUMENT_LANG = "en"
+DOCUMENT_LABEL = "The Manual"
+DOCUMENT_DESCRIPTION = (
+    "The complete SharpPortico manual: OpenAPI to gRPC mapping, generated C#, proxy gateway, "
+    "CLI and diagnostics."
+)
+DOCUMENT_SUBJECT = "OpenAPI to gRPC: mapping rules, generated code, proxy gateway, CLI, diagnostics"
+DOCUMENT_KEYWORDS = f"SharpPortico, gRPC, OpenAPI, protobuf, C#, source generator, manual, {VERSION}"
+COVER_TITLE_HTML = "The SharpPortico<br />Manual"
+COVER_SUBTITLE_HTML = (
+    "OpenAPI contracts, turned into protobuf messages, gRPC services,\n"
+    "  generated C# clients and a REST gateway &mdash; at build time, with no reflection."
+)
+COVER_PROMISES = [
+    "Every option, every mapping rule, every diagnostic &mdash; with the code it produces",
+    "A deep dive into the mapping: scalars, shapes, names, presence, operations",
+    "Using the generated messages, servers, clients and the proxy gateway",
+    "Complete worked example: one specification from YAML to running client",
+]
+COVER_VERSION_LABEL = "Version"
+COVER_IMPRINT_HTML = (
+    f"{PRODUCT} is published as <strong>SharpPortico.SourceGenerator</strong>, "
+    f"<strong>SharpPortico.Runtime</strong> and <strong>SharpPortico.Cli</strong> on nuget.org.<br />"
+    f"This manual describes version {VERSION} exactly. Code shown as generated output is "
+    "copied from a build of this version."
+)
+TOC_TITLE = "Contents"
+TOC_MARKER = "cover is page 1"
+TOC_NOTE = (
+    "Page numbers are the physical pages of this PDF; the cover is page 1. "
+    "Every chapter starts on a new page. The running footer is added after printing."
+)
+PAGE_TEXT = "Page {page} of {total}"
 
 LANGUAGE_LABELS = {
     "csharp": "C#",
@@ -144,15 +183,19 @@ def expand_fences(text: str) -> str:
     return FENCE.sub(repl, text)
 
 
-def convert(path: Path) -> str:
-    """One chapter file to HTML."""
-    text = path.read_text(encoding="utf-8")
+def convert_text(text: str) -> str:
+    """One markdown document to HTML."""
     text = expand_fences(text)
     return markdown.markdown(
         text,
         extensions=["tables", "attr_list", "md_in_html", "sane_lists", "toc"],
         output_format="html5",
     )
+
+
+def convert(path: Path) -> str:
+    """One chapter file to HTML."""
+    return convert_text(path.read_text(encoding="utf-8"))
 
 
 def slug(text: str) -> str:
@@ -209,32 +252,26 @@ def uniquify_heading_ids(body_html: str, used: set[str]) -> str:
 def cover_html() -> str:
     logo = LOGO.as_uri() if LOGO.exists() else ""
     image = f'<img class="logo" src="{logo}" alt="SharpPortico" />' if logo else ""
+    promises = "\n".join(f"    <li>{item}</li>" for item in COVER_PROMISES)
     return f"""
 <div class="cover">
   {image}
-  <h1 class="title">The SharpPortico<br />Manual</h1>
+  <h1 class="title">{COVER_TITLE_HTML}</h1>
   <div class="rule"></div>
-  <div class="version">Version {VERSION} &middot; .NET 11</div>
-  <p class="subtitle">OpenAPI contracts, turned into protobuf messages, gRPC services,
-  generated C# clients and a REST gateway &mdash; at build time, with no reflection.</p>
+  <div class="version">{COVER_VERSION_LABEL} {VERSION} &middot; .NET 11</div>
+  <p class="subtitle">{COVER_SUBTITLE_HTML}</p>
   <ul class="promise">
-    <li>Every option, every mapping rule, every diagnostic &mdash; with the code it produces</li>
-    <li>A deep dive into the mapping: scalars, shapes, names, presence, operations</li>
-    <li>Using the generated messages, servers, clients and the proxy gateway</li>
-    <li>Complete worked example: one specification from YAML to running client</li>
+{promises}
   </ul>
   <div class="imprint">
-    {PRODUCT} is published as <strong>SharpPortico.SourceGenerator</strong>,
-    <strong>SharpPortico.Runtime</strong> and <strong>SharpPortico.Cli</strong> on nuget.org.<br />
-    This manual describes version {VERSION} exactly. Code shown as generated output is
-    copied from a build of this version.
+    {COVER_IMPRINT_HTML}
   </div>
 </div>
 """
 
 
 def toc_html(headings: list[tuple[int, str, str]], pages: dict[str, int] | None) -> str:
-    rows = ['<div class="toc-page">', '<h1 id="contents">Contents</h1>']
+    rows = ['<div class="toc-page">', f'<h1 id="contents">{TOC_TITLE}</h1>']
     for level, title, anchor in headings:
         if level > 2:
             continue
@@ -245,8 +282,7 @@ def toc_html(headings: list[tuple[int, str, str]], pages: dict[str, int] | None)
             f'<span class="dots"></span><span class="pg">{number}</span></div>'
         )
     rows.append(
-        '<p class="toc-note">Page numbers are the physical pages of this PDF; the cover is page 1. '
-        'Every chapter starts on a new page. The running footer is added after printing.</p>'
+        f'<p class="toc-note">{TOC_NOTE}</p>'
     )
     rows.append("</div>")
     return "\n".join(rows)
@@ -255,12 +291,12 @@ def toc_html(headings: list[tuple[int, str, str]], pages: dict[str, int] | None)
 def assemble(headings, bodies: list[str], pages=None) -> str:
     body = "\n".join(bodies)
     return f"""<!DOCTYPE html>
-<html lang="en">
+<html lang="{DOCUMENT_LANG}">
 <head>
 <meta charset="utf-8" />
 <title>{html.escape(MANUAL_TITLE)}</title>
 <meta name="author" content="MPCoreDeveloper" />
-<meta name="description" content="The complete SharpPortico manual: OpenAPI to gRPC mapping, generated C#, proxy gateway, CLI and diagnostics." />
+<meta name="description" content="{html.escape(DOCUMENT_DESCRIPTION)}" />
 <link rel="stylesheet" href="{CSS.as_uri()}" />
 </head>
 <body>
@@ -331,9 +367,6 @@ def render(html_text: str, out: Path) -> None:
 def normalise(line: str) -> str:
     text = unicodedata.normalize("NFKC", line)
     return re.sub(r"\s+", " ", text).strip()
-
-
-TOC_MARKER = "cover is page 1"
 
 
 def body_start(pdf: Path) -> int:
@@ -433,8 +466,8 @@ def stamp(source: Path, target: Path, headings) -> None:
             writer,
             float(page.mediabox.width),
             float(page.mediabox.height),
-            f"SharpPortico {VERSION}  |  The Manual",
-            f"Page {index + 1} of {total}",
+            f"SharpPortico {VERSION}  |  {DOCUMENT_LABEL}",
+            PAGE_TEXT.format(page=index + 1, total=total),
         )
         page.merge_page(overlay)
 
@@ -456,8 +489,8 @@ def stamp(source: Path, target: Path, headings) -> None:
         {
             "/Title": MANUAL_TITLE,
             "/Author": "MPCoreDeveloper",
-            "/Subject": "OpenAPI to gRPC: mapping rules, generated code, proxy gateway, CLI, diagnostics",
-            "/Keywords": f"SharpPortico, gRPC, OpenAPI, protobuf, C#, source generator, manual, {VERSION}",
+            "/Subject": DOCUMENT_SUBJECT,
+            "/Keywords": DOCUMENT_KEYWORDS,
             "/Creator": "SharpPortico manual builder (markdown + Chrome + pypdf)",
             "/Producer": "Chrome print-to-pdf, stamped with pypdf",
         }
@@ -467,22 +500,131 @@ def stamp(source: Path, target: Path, headings) -> None:
         writer.write(handle)
 
 
-def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="Build the SharpPortico manual PDF.")
-    parser.add_argument("--out", default=str(DOCS / f"SharpPortico-Manual-{VERSION}.pdf"))
-    parser.add_argument("--keep-html", action="store_true", help="keep build/manual.html")
-    parser.add_argument("--no-stamp", action="store_true", help="skip footer, outline and metadata")
-    args = parser.parse_args(argv)
+def configure_guide() -> None:
+    """The cover, contents note, footer and metadata for the guide build."""
+    global MANUAL_TITLE, DOCUMENT_LANG, DOCUMENT_LABEL, DOCUMENT_DESCRIPTION
+    global DOCUMENT_SUBJECT, DOCUMENT_KEYWORDS, COVER_TITLE_HTML, COVER_SUBTITLE_HTML
+    global COVER_PROMISES, COVER_VERSION_LABEL, COVER_IMPRINT_HTML, TOC_TITLE, TOC_MARKER
+    global TOC_NOTE, PAGE_TEXT
 
+    MANUAL_TITLE = f"SharpPortico {VERSION} — The Guide"
+    DOCUMENT_LANG = "en"
+    DOCUMENT_LABEL = "The Guide"
+    DOCUMENT_DESCRIPTION = (
+        "The SharpPortico guide: installing, quick start, mapping, server, client, proxy gateway, "
+        "CLI, diagnostics and recipes, with the file each example comes from."
+    )
+    DOCUMENT_SUBJECT = "A practical guide to SharpPortico: OpenAPI to gRPC, with examples from the repository"
+    DOCUMENT_KEYWORDS = f"SharpPortico, gRPC, OpenAPI, protobuf, C#, source generator, guide, {VERSION}"
+    COVER_TITLE_HTML = "The SharpPortico<br />Guide"
+    COVER_SUBTITLE_HTML = (
+        "A practical route from an OpenAPI document to a running gRPC service:\n"
+        "  installing, the mapping, server, client, the proxy gateway and the command line."
+    )
+    COVER_PROMISES = [
+        "A five-minute path from a package reference to a working client",
+        "The mapping, shown with the input that exercises it",
+        "Server, client, proxy gateway, CLI, diagnostics and recipes",
+        "Every example names the file in this repository it comes from",
+    ]
+    COVER_VERSION_LABEL = "Version"
+    COVER_IMPRINT_HTML = (
+        f"{PRODUCT} is published as <strong>SharpPortico.SourceGenerator</strong>, "
+        f"<strong>SharpPortico.Runtime</strong> and <strong>SharpPortico.Cli</strong> on nuget.org.<br />"
+        f"This guide describes version {VERSION} exactly. Code shown as generated output is "
+        "copied from a build of this version."
+    )
+    TOC_TITLE = "Contents"
+    TOC_MARKER = "cover is page 1"
+    TOC_NOTE = (
+        "Page numbers are the physical pages of this PDF; the cover is page 1. "
+        "The running footer is added after printing."
+    )
+    PAGE_TEXT = "Page {page} of {total}"
+
+
+def configure_handleiding() -> None:
+    """The cover, contents note, footer and metadata for the Dutch handleiding."""
+    global MANUAL_TITLE, DOCUMENT_LANG, DOCUMENT_LABEL, DOCUMENT_DESCRIPTION
+    global DOCUMENT_SUBJECT, DOCUMENT_KEYWORDS, COVER_TITLE_HTML, COVER_SUBTITLE_HTML
+    global COVER_PROMISES, COVER_VERSION_LABEL, COVER_IMPRINT_HTML, TOC_TITLE, TOC_MARKER
+    global TOC_NOTE, PAGE_TEXT
+
+    MANUAL_TITLE = f"SharpPortico {VERSION} — De Handleiding"
+    DOCUMENT_LANG = "nl"
+    DOCUMENT_LABEL = "De Handleiding"
+    DOCUMENT_DESCRIPTION = (
+        "De Nederlandse handleiding voor SharpPortico: installeren, snelstart, mapping, server, "
+        "client, proxy-gateway, CLI, diagnostiek en recepten, met per voorbeeld het bestand in de repository."
+    )
+    DOCUMENT_SUBJECT = "Een praktische handleiding voor SharpPortico: OpenAPI naar gRPC, met voorbeelden uit de repository"
+    DOCUMENT_KEYWORDS = f"SharpPortico, gRPC, OpenAPI, protobuf, C#, source generator, handleiding, Nederlands, {VERSION}"
+    COVER_TITLE_HTML = "De SharpPortico<br />Handleiding"
+    COVER_SUBTITLE_HTML = (
+        "Een praktische route van een OpenAPI-document naar een werkende gRPC-service:\n"
+        "  installeren, de mapping, server, client, de proxy-gateway en de opdrachtregel."
+    )
+    COVER_PROMISES = [
+        "Een pad van vijf minuten van pakketreferentie naar een werkende client",
+        "De mapping, met de invoer die elke regel uitoefent",
+        "Server, client, proxy-gateway, CLI, diagnostiek en recepten",
+        "Elk voorbeeld noemt het bestand in deze repository waar het vandaan komt",
+    ]
+    COVER_VERSION_LABEL = "Versie"
+    COVER_IMPRINT_HTML = (
+        f"{PRODUCT} verschijnt als <strong>SharpPortico.SourceGenerator</strong>, "
+        f"<strong>SharpPortico.Runtime</strong> en <strong>SharpPortico.Cli</strong> op nuget.org.<br />"
+        f"Deze handleiding beschrijft versie {VERSION} precies. Code die als gegenereerde uitvoer staat, "
+        "is overgenomen uit een build van deze versie."
+    )
+    TOC_TITLE = "Inhoud"
+    TOC_MARKER = "de cover is pagina 1"
+    TOC_NOTE = (
+        "Paginanummers zijn de fysieke pagina's van deze PDF; de cover is pagina 1. "
+        "De lopende voettekst wordt na het printen toegevoegd."
+    )
+    PAGE_TEXT = "Pagina {page} van {total}"
+
+
+def document_markdown(path: Path) -> str:
+    """One single-file document as the PDF wants it.
+
+    The cover carries the title, and the generated contents replaces the markdown one, so neither
+    is repeated in the body. The repository notes in the blockquote (links to the manual and the
+    other-language edition) are left out of the printed version for the same reason.
+    """
+    text = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    kept: list[str] = []
+    in_quote = False
+    in_contents = False
+    contents_seen = False
+    for index, line in enumerate(text.split("\n")):
+        if index == 0 and line.startswith("# "):
+            continue
+        if line.startswith(">") and not contents_seen:
+            in_quote = True
+            continue
+        if in_quote:
+            if line.strip() == "":
+                in_quote = False
+            continue
+        if line.strip() == "## Contents" or line.strip() == "## Inhoud":
+            contents_seen = True
+            in_contents = True
+            continue
+        if in_contents:
+            if line.strip() == "---":
+                in_contents = False
+            continue
+        kept.append(line)
+    return "\n".join(kept)
+
+
+def build(documents: list[str], out: Path, keep_html: bool, add_stamp: bool, label: str) -> int:
+    """Lay out, print, number and stamp one document collection."""
     BUILD.mkdir(parents=True, exist_ok=True)
-    out = Path(args.out).resolve()
 
-    sources = sorted(SRC.glob("*.md"))
-    if not sources:
-        print(f"no chapters in {SRC}")
-        return 1
-
-    bodies = [convert(path) for path in sources]
+    bodies = [convert_text(text) for text in documents]
     used_anchors: set[str] = set()
     bodies = [uniquify_heading_ids(body, used_anchors) for body in bodies]
     headings: list[tuple[int, str, str]] = []
@@ -505,25 +647,62 @@ def main(argv: list[str]) -> int:
         pages = measured
         render(assemble(headings, bodies, pages), second)
 
-    if args.no_stamp:
-        shutil.copyfile(second, out)
-    else:
+    if add_stamp:
         stamp(second, out, headings)
+    else:
+        shutil.copyfile(second, out)
 
-    if not args.keep_html:
+    if not keep_html:
         (BUILD / "manual.html").unlink(missing_ok=True)
 
     # Verify what was written: it must reopen, keep its pages, and carry the footer.
     check = PdfReader(str(out))
     text = check.pages[min(1, len(check.pages) - 1)].extract_text() or ""
-    footer_ok = "Page 2 of" in text or len(check.pages) < 2
+    expected_footer = PAGE_TEXT.format(page=2, total=len(check.pages))
+    footer_ok = expected_footer in text or len(check.pages) < 2
 
-    print(f"chapters : {len(sources)}")
+    print(f"{label:<9}: {len(documents)}")
     print(f"headings : {len(headings)} (contents lists {sum(1 for h in headings if h[0] <= 2)})")
     print(f"pages    : {len(check.pages)}")
     print(f"footer   : {'ok' if footer_ok else 'MISSING'}")
     print(f"output   : {out} ({out.stat().st_size / 1024:.0f} KB)")
     return 0 if footer_ok else 1
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(description="Build the SharpPortico manual, guide or handleiding PDF.")
+    parser.add_argument("--out", default=None, help="output PDF (the default depends on the mode)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--guide", action="store_true", help="build the English guide (docs/GUIDE.md)")
+    mode.add_argument("--handleiding", action="store_true", help="build the Dutch handleiding (docs/HANDLEIDING.md)")
+    parser.add_argument("--keep-html", action="store_true", help="keep build/manual.html")
+    parser.add_argument("--no-stamp", action="store_true", help="skip footer, outline and metadata")
+    args = parser.parse_args(argv)
+
+    if args.guide or args.handleiding:
+        source = DOCS / ("GUIDE.md" if args.guide else "HANDLEIDING.md")
+        if not source.exists():
+            print(f"no document at {source}")
+            return 1
+        if args.guide:
+            configure_guide()
+            default_out = DOCS / f"SharpPortico-Guide-{VERSION}.pdf"
+        else:
+            configure_handleiding()
+            default_out = DOCS / f"SharpPortico-Handleiding-{VERSION}.pdf"
+        documents = [document_markdown(source)]
+        label = "sources"
+    else:
+        sources = sorted(SRC.glob("*.md"))
+        if not sources:
+            print(f"no chapters in {SRC}")
+            return 1
+        documents = [path.read_text(encoding="utf-8") for path in sources]
+        label = "chapters"
+        default_out = DOCS / f"SharpPortico-Manual-{VERSION}.pdf"
+
+    out = Path(args.out).resolve() if args.out else default_out.resolve()
+    return build(documents, out, args.keep_html, not args.no_stamp, label)
 
 
 if __name__ == "__main__":

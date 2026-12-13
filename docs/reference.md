@@ -199,7 +199,7 @@ sharpportico generate SPEC [--out DIR|FILE] [--service-name NAME] [--namespace N
 
 | Option | Effect |
 | --- | --- |
-| `--out DIR\|FILE` | write the descriptor — a directory gets `<spec>.proto` |
+| `--out DIR\|FILE` | write the descriptor — a directory gets `<hint>.proto`, where the hint is the `--service-name` value or, without it, the specification's file stem |
 | `--service-name NAME` | base name of the generated service (`Service` is appended when absent) |
 | `--namespace NS` | namespace of the generated C# (defaults to the service name) |
 | `--format text\|json` | `text` (default) prints the summary; `json` prints one document on stdout |

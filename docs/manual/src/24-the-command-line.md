@@ -16,7 +16,7 @@ exits 2.
 
 | Option | Effect |
 | --- | --- |
-| `--out DIR` | writes `<spec>.proto` inside `DIR`, creating it if needed |
+| `--out DIR` | writes `<hint>.proto` inside `DIR`, creating it if needed; the hint is the `--service-name` value, or the spec's file stem when no name is given |
 | `--out FILE.proto` | writes exactly that file; the `.proto` suffix is the switch |
 | `--service-name NAME` | service base name; `Service` is appended unless the name already ends with it |
 | `--namespace NS` | namespace of the generated C#; defaults to the service name |

@@ -173,8 +173,12 @@ Live end-to-end demo: `samples/LegacyProxyExample`. OpenAPI 3.1 + NativeAOT demo
 | Document | Answers |
 | --- | --- |
 | [`docs/README.md`](docs/README.md) | the index: which page answers which question, and how each claim is proved |
+| [`docs/HANDLEIDING.md`](docs/HANDLEIDING.md) · [PDF](docs/SharpPortico-Handleiding-2.1.1.pdf) | de Nederlandse handleiding: installeren, snelstart, mapping, server, client, proxy, CLI, diagnostiek en recepten — met per voorbeeld het bestand in deze repository |
+| [`docs/GUIDE.md`](docs/GUIDE.md) · [PDF](docs/SharpPortico-Guide-2.1.1.pdf) | the English guide with the same route: installing, quick start, mapping, server, client, proxy, CLI, diagnostics and recipes — including the file each example comes from |
 | [`docs/SharpPortico.md`](docs/SharpPortico.md) | the developer guide — packages, declaration, proxy mode, mapping rules, samples |
 | [`docs/reference.md`](docs/reference.md) | every option and default, the generated surface member by member, the runtime contracts, the CLI, compatibility |
+| [`docs/proxy-gateway.md`](docs/proxy-gateway.md) | putting gRPC in front of a legacy REST API without touching it: the scenario, the setup, what you can do without changing the service, and the exact limits |
+| [`docs/alternatives.md`](docs/alternatives.md) · [Nederlands](docs/alternatives.nl.md) | how SharpPortico compares to the alternatives — openapi2proto, gnostic-grpc, grpc-gateway and transcoding, code-first gRPC, OpenAPI→C# codegen — and where it is unique |
 | [`docs/presence.md`](docs/presence.md) | nullable fields → proto3 `optional`: members, wire format, gateway behaviour, upgrading |
 | [`docs/diagnostics.md`](docs/diagnostics.md) | every `SP…` id, its severity, what to fix, and how to gate a build on it |
 | [`docs/research/csharp15-dotnet11.md`](docs/research/csharp15-dotnet11.md) | what C# 15 and .NET 11 offer this product, what was taken, and what was turned down with the reason beside it |

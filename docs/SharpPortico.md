@@ -4,7 +4,7 @@ SharpPortico is an **incremental source generator** (built with C# 15, running o
 
 The optional **proxy mode** turns SharpPortico into a gRPC↔REST gateway: local .NET apps call a generated gRPC service, while the server forwards to a legacy REST API (with X-Api-Key / OAuth2 outbound auth and an optional response cache).
 
-**The rest of the documentation:** [index](README.md) · [reference](reference.md) · [presence](presence.md) · [diagnostics](diagnostics.md) · [changelog](../CHANGELOG.md).
+**The rest of the documentation:** [index](README.md) · [alternatives](alternatives.md) · [reference](reference.md) · [presence](presence.md) · [diagnostics](diagnostics.md) · [changelog](../CHANGELOG.md).
 
 ---
 
@@ -83,6 +83,9 @@ Generated per spec `users.yaml` (namespace `MyApp.Generated`):
 ---
 
 ## 3. Proxy mode — gRPC clients → legacy REST
+
+> For the adoption view — the topology, and everything you can do **without changing the legacy service** (and
+> where that promise runs out) — see [proxy-gateway.md](proxy-gateway.md).
 
 ### 3.1 Enable + host
 
@@ -207,7 +210,7 @@ dotnet run --project src/SharpPortico.Cli -- generate openapi/petstore.yaml --ou
 
 | Option | Effect |
 | --- | --- |
-| `--out DIR\|FILE` | Write the descriptor — a directory gets `<spec>.proto` |
+| `--out DIR\|FILE` | Write the descriptor — a directory gets `<hint>.proto`, where the hint is the `--service-name` value or, without it, the specification's file stem |
 | `--service-name NAME` | Base name of the generated service (`Service` is appended when absent; defaults to the spec's file name) |
 | `--namespace NS` | Namespace of the generated C#, as the declaration's third argument (defaults to the service name) |
 | `--format text\|json` | `text` (default) prints the summary; `json` prints one machine-readable document on stdout |

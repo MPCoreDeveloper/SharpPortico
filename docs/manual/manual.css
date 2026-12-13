@@ -112,6 +112,10 @@ body {
   padding-top: 3mm;
 }
 
+/* The global strong colour is the dark heading purple; on the cover it would vanish into the
+   background, taking the package names with it. */
+.cover .imprint strong { color: #efe7fb; font-weight: 600; }
+
 /* ------------------------------------------------------------- headings --- */
 
 h1, h2, h3, h4 {

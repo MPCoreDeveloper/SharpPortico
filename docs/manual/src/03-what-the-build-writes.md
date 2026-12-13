@@ -74,10 +74,12 @@ sharpportico generate openapi/petstore.yaml \
   --out contracts/
 ```
 
-The result is `contracts/petstore.proto` (the hint name, as `--out` names a directory) or exactly the path
-given when `--out` ends in `.proto`. Chapter 24 covers the command in full. CI in this repository does the
-second: it writes each sample's descriptor and compiles it with `protoc`, which is how the claim "the
-descriptor is real protobuf" is tested rather than asserted.
+The result is `contracts/PetService.proto`: `--out` names a directory, and the file inside it is `<hint>.proto`,
+where the hint is the `--service-name` value and, without that option, the specification's file stem. Drop
+`--service-name` from the command above and the same run writes `contracts/petstore.proto`. A path whose last
+segment ends in `.proto` is written exactly, whatever the hint is. Chapter 24 covers the command in full. CI in
+this repository does the second: it writes each sample's descriptor and compiles it with `protoc`, which is how
+the claim "the descriptor is real protobuf" is tested rather than asserted.
 
 ## A generated file, in order
 

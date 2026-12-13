@@ -21,7 +21,7 @@ sharpportico generate openapi/petstore.yaml --format json
 
 | Option | Effect |
 | --- | --- |
-| `--out DIR\|FILE` | Write the descriptor — a directory gets `<spec>.proto` |
+| `--out DIR\|FILE` | Write the descriptor — a directory gets `<hint>.proto`, where the hint is the `--service-name` value or, without it, the specification's file stem |
 | `--service-name NAME` | Base name of the generated service (`Service` is appended when absent) |
 | `--namespace NS` | Namespace of the generated C#, as the declaration's third argument |
 | `--format text\|json` | `text` (default) prints the summary; `json` prints one machine-readable document on stdout |

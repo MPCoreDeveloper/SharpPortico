@@ -48,7 +48,7 @@ internal static class Program
         {
             await stdout.WriteLineAsync(Usage).ConfigureAwait(false);
             await stdout.WriteLineAsync().ConfigureAwait(false);
-            await stdout.WriteLineAsync("  --out DIR|FILE      write the .proto descriptor (a directory gets <spec>.proto)").ConfigureAwait(false);
+            await stdout.WriteLineAsync("  --out DIR|FILE      write the .proto descriptor (a directory gets <hint>.proto)").ConfigureAwait(false);
             await stdout.WriteLineAsync("  --service-name NAME base name of the generated service ('Service' is appended when absent)").ConfigureAwait(false);
             await stdout.WriteLineAsync("  --namespace NS      namespace of the generated C# (defaults to the service name)").ConfigureAwait(false);
             await stdout.WriteLineAsync("  --format text|json  'text' (default) prints the summary; 'json' prints one document").ConfigureAwait(false);
